@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["server", "cli"]
+
+[workspace.dependencies]
+# The framework. Apps pin an exact version here; `just upgrade` changes it.
+northstack = "=0.4.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+
+# Faster dev builds: optimize dependencies, keep our code quick to compile.
+[profile.dev.package."*"]
+opt-level = 1

@@ -1,0 +1,150 @@
+name: ci
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    env:
+      # A file, created by the first step (`just ci` migrates it).
+      DATABASE_URL: sqlite:data/ci.db
+      # Panic/assert locations use #[track_caller] so debug=0 keeps exact
+      # file:line errors while cutting LLVM codegen, linking, and cache size.
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ensure Rust toolchain
+        id: rust
+        run: |
+          sysroot="$(rustc --print sysroot 2>/dev/null || true)"
+          if [ -z "$sysroot" ] || [ ! -x "$sysroot/bin/rustfmt" ] || [ ! -x "$sysroot/bin/cargo-clippy" ]; then
+            rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          fi
+          id=$({ rustc -Vv; printf '%s\n' "$RUSTFLAGS" "$CARGO_PROFILE_DEV_DEBUG"; } | sha256sum | cut -c1-16)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Restore Rust cache
+        id: rust-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/src
+            ~/.cargo/git
+            target
+          key: rust-ci-v2-${{ runner.os }}-${{ steps.rust.outputs.id }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ hashFiles('crates/**/src/**', 'crates/**/migrations/**', 'crates/northstack/GUIDE.md', 'crates/northstack/CHANGELOG.md', 'server/src/**', 'server/build.rs', 'server/migrations/**', 'server/tests/**', 'server/sqlx.toml', 'cli/src/**') }}
+          restore-keys: |
+            rust-ci-v2-${{ runner.os }}-${{ steps.rust.outputs.id }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            rust-ci-v2-${{ runner.os }}-${{ steps.rust.outputs.id }}-
+      - name: Restore unchanged source mtimes
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          p = pathlib.Path("target/.src-mtimes.json")
+          if not p.is_file():
+              print("no cached mtimes")
+              raise SystemExit(0)
+          meta = json.loads(p.read_text())
+          files = meta.get("files", {})
+          dirs = meta.get("dirs", {})
+          matched_dirs = set(dirs)
+          restored = 0
+          for rel, (digest, mtime_ns) in files.items():
+              f = pathlib.Path(rel)
+              if f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest:
+                  os.utime(f, ns=(mtime_ns, mtime_ns))
+                  restored += 1
+              else:
+                  for parent in f.parents:
+                      matched_dirs.discard(parent.as_posix())
+          for rel in sorted(matched_dirs, key=len, reverse=True):
+              d = pathlib.Path(rel)
+              if d.is_dir():
+                  expected = dirs[rel]["count"]
+                  actual = sum(1 for x in d.iterdir() if x.is_file())
+                  if actual == expected:
+                      os.utime(d, ns=(dirs[rel]["mtime_ns"], dirs[rel]["mtime_ns"]))
+          print(f"restored mtimes for {restored}/{len(files)} tracked files")
+          PY
+      - uses: oven-sh/setup-bun@v2
+      - name: Check cached CLI tools
+        id: tools
+        run: |
+          if command -v just >/dev/null && command -v cargo-sqlx >/dev/null && command -v mold >/dev/null; then
+            echo "cached=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: taiki-e/install-action@v2
+        if: steps.tools.outputs.cached != 'true'
+        with:
+          tool: just,sqlx-cli,mold
+      - name: Cache CLI tools in CARGO_HOME
+        if: steps.tools.outputs.cached != 'true'
+        run: cp -a "$HOME/.install-action/bin/." "$HOME/.cargo/bin/" 2>/dev/null || true
+      - run: cd web && bun install --frozen-lockfile
+      - name: Playwright version
+        id: pw-ver
+        run: echo "version=$(bun -e 'console.log(require("./web/node_modules/@playwright/test/package.json").version)')" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright browser cache
+        id: pw-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw-ver.outputs.version }}-shell
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: cd web && bunx playwright install chromium --only-shell
+      - name: Save Playwright browser cache
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.pw-cache.outputs.cache-primary-key }}
+      # Migrates a fresh database, verifies generated files, builds the binary
+      # and frontend, then runs format, lint, Rust tests, sqlx-cache and
+      # headless Chromium E2E tests in parallel.
+      - run: just ci --e2e
+      - name: Prepare Rust cache
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        run: |
+          rm -rf target/e2e target/sqlx-prepare.db* target/package target/tmp target/sqlx-tmp target/debug/incremental
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          tracked = [r for r in subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0") if r]
+          files = {}
+          for rel in tracked:
+              f = pathlib.Path(rel)
+              if f.is_file():
+                  files[rel] = [hashlib.sha256(f.read_bytes()).hexdigest(), f.stat().st_mtime_ns]
+          dirs = {}
+          for rel in ("server/migrations", "crates/northstack/migrations"):
+              d = pathlib.Path(rel)
+              if d.is_dir():
+                  dirs[rel] = {"mtime_ns": d.stat().st_mtime_ns, "count": sum(1 for x in d.iterdir() if x.is_file())}
+          pathlib.Path("target").mkdir(exist_ok=True)
+          pathlib.Path("target/.src-mtimes.json").write_text(json.dumps({"files": files, "dirs": dirs}))
+          PY
+      - name: Save Rust cache
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/src
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          if-no-files-found: ignore
