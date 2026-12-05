@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO document_enrichments (\n             id, document_id, prompt_version, model, headline, summary,\n             impacts_json, friction_rating, friction_rationale\n         )\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT(document_id, prompt_version) DO UPDATE SET\n             model = excluded.model,\n             headline = excluded.headline,\n             summary = excluded.summary,\n             impacts_json = excluded.impacts_json,\n             friction_rating = excluded.friction_rating,\n             friction_rationale = excluded.friction_rationale",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "d3ffc1da1a310be400ef41c26d6d87d0e7d70b37c51fa229f5a7dcc3ed8edb72"
+}

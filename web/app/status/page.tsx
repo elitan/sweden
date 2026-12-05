@@ -178,7 +178,7 @@ export default function StatusPage() {
           </div>
           <p className="mt-1 font-mono-nums text-[11px] text-muted-foreground">
             prompt {promptVersion} ·{" "}
-            {opperConfigured ? "OPPER_API_KEY aktiv" : "OPPER_API_KEY ej satt"}
+            {opperConfigured ? "AI-nyckel aktiv" : "AI-nyckel ej satt"}
           </p>
         </div>
       </section>

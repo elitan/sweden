@@ -615,7 +615,16 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
         db::fetch_status_counts(pool),
     )?;
     let latest_run = recent_runs.first().cloned();
-    let opper_configured = OpperClient::from_env().is_some();
+    let ai_client = OpperClient::from_env();
+    let opper_configured = ai_client.is_some();
+    let ai_provider_label = match ai_client.as_ref().map(OpperClient::provider_name) {
+        Some("openrouter") => "OpenRouter (strukturerad JSON Schema)",
+        _ => "Opper.ai (strukturerad JSON-output)",
+    };
+    let ai_provider_url = match ai_client.as_ref().map(OpperClient::provider_name) {
+        Some("openrouter") => "https://openrouter.ai",
+        _ => "https://api.opper.ai",
+    };
 
     let source_status = |key: &str, fallback: &str| -> String {
         latest_run
@@ -658,8 +667,8 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
         DataSourceCard {
             id: "opper_ai".to_string(),
             tier: "AI-berikning".to_string(),
-            name: "Opper.ai (strukturerad JSON-output)".to_string(),
-            url: "https://api.opper.ai".to_string(),
+            name: ai_provider_label.to_string(),
+            url: ai_provider_url.to_string(),
             status: source_status(
                 "opper_ai",
                 if opper_configured { "ready" } else { "skipped" },

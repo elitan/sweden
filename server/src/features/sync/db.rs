@@ -6,10 +6,10 @@ use sqlx::{SqliteExecutor, SqlitePool};
 use uuid::Uuid;
 
 use crate::db::{
-    ChainDocumentLinkSource, ChainDocumentStage, DocumentDocType, DocumentEnrichment,
-    DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
-    LegislativeChainCurrentStage, LegislativeChainFrictionRating, SyncRun, SyncRunMode,
-    SyncRunStatus, SyncRunTrigger, TenureRoleKind,
+    ChainDocumentLinkSource, ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating,
+    DocumentOutcome, DocumentSourceSystem, LegislativeChainCurrentStage,
+    LegislativeChainFrictionRating, SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger,
+    TenureRoleKind,
 };
 use crate::features::sync::chain_linker::LinkableDocument;
 
@@ -608,6 +608,52 @@ pub struct UnenrichedDocument {
     pub summary_excerpt: Option<String>,
 }
 
+pub async fn list_unenriched_in_top_window(
+    db: &SqlitePool,
+    prompt_version: &str,
+    window_limit: i64,
+) -> sqlx::Result<Vec<UnenrichedDocument>> {
+    sqlx::query_as!(
+        UnenrichedDocument,
+        "WITH top_docs AS (
+           SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt
+           FROM documents d
+           WHERE d.doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')
+           ORDER BY
+             CASE WHEN d.external_id LIKE '%031d%' THEN 1 ELSE 0 END ASC,
+             CASE
+               WHEN EXISTS (
+                 SELECT 1 FROM chain_documents cd
+                 WHERE cd.document_id = d.id
+                   AND (SELECT count(*) FROM chain_documents cd2 WHERE cd2.chain_id = cd.chain_id) >= 2
+               ) THEN 0
+               ELSE 1
+             END ASC,
+             CASE d.doc_type
+               WHEN 'bet' THEN 1
+               WHEN 'prop' THEN 2
+               WHEN 'lagradsremiss' THEN 3
+               WHEN 'remiss' THEN 4
+               WHEN 'sou' THEN 5
+               WHEN 'dir' THEN 6
+               ELSE 7
+             END ASC,
+             d.published_date DESC,
+             d.id DESC
+           LIMIT $2
+         )
+         SELECT t.id, t.doc_type, t.canonical_code, t.title, t.status_text, t.summary_excerpt
+         FROM top_docs t
+         LEFT JOIN document_enrichments e
+           ON e.document_id = t.id AND e.prompt_version = $1
+         WHERE e.id IS NULL",
+        prompt_version,
+        window_limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
 pub async fn list_unenriched_documents(
     db: &SqlitePool,
     prompt_version: &str,
@@ -652,10 +698,9 @@ pub async fn upsert_document_enrichment<'e>(
     impacts_json: &serde_json::Value,
     friction_rating: Option<DocumentEnrichmentFrictionRating>,
     friction_rationale: Option<&str>,
-) -> sqlx::Result<DocumentEnrichment> {
+) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
-    sqlx::query_as!(
-        DocumentEnrichment,
+    sqlx::query!(
         "INSERT INTO document_enrichments (
              id, document_id, prompt_version, model, headline, summary,
              impacts_json, friction_rating, friction_rationale
@@ -667,9 +712,7 @@ pub async fn upsert_document_enrichment<'e>(
              summary = excluded.summary,
              impacts_json = excluded.impacts_json,
              friction_rating = excluded.friction_rating,
-             friction_rationale = excluded.friction_rationale
-         RETURNING id, document_id, prompt_version, model, headline, summary,
-                   impacts_json, friction_rating, friction_rationale, created_at",
+             friction_rationale = excluded.friction_rationale",
         id,
         document_id,
         prompt_version,
@@ -680,8 +723,9 @@ pub async fn upsert_document_enrichment<'e>(
         friction_rating,
         friction_rationale,
     )
-    .fetch_one(db)
-    .await
+    .execute(db)
+    .await?;
+    Ok(id)
 }
 
 /// Propagate AI friction rating onto any legislative chain containing this document when the chain

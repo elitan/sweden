@@ -25,6 +25,7 @@ use crate::features::sync::db::{self, UnenrichedDocument};
 pub const CURRENT_PROMPT_VERSION: &str = "v1";
 
 pub const DEFAULT_OPPER_BASE_URL: &str = "https://api.opper.ai/v3/compat/chat/completions";
+pub const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 pub const DEFAULT_OPPER_MODEL: &str = "openai/gpt-4o-mini";
 
 /// Structured Swedish output required from Opper.ai for every enriched document.
@@ -63,9 +64,11 @@ pub trait EnrichmentClient: Send + Sync {
     ) -> BoxFuture<'a, anyhow::Result<EnrichmentOutput>>;
 }
 
-/// Live Opper.ai REST client calling `/v3/compat/chat/completions` with strict JSON Schema output.
+/// Live structured-output REST client supporting Opper.ai (`/v3/compat/chat/completions`)
+/// and OpenRouter (`/api/v1/chat/completions`) with strict JSON Schema validation.
 pub struct OpperClient {
     http: Client,
+    provider: String,
     api_key: String,
     endpoint: String,
     model: String,
@@ -74,15 +77,27 @@ pub struct OpperClient {
 }
 
 impl OpperClient {
-    /// Construct from `OPPER_API_KEY` (and optional `OPPER_MODEL` / `OPPER_API_URL`) env vars.
-    /// Returns `None` when `OPPER_API_KEY` is unset or empty so local runs without a key work smoothly.
+    /// Construct from `OPPER_API_KEY` (primary) or `OPENROUTER_API_KEY` (OpenAI-compatible fallback).
+    /// Returns `None` when neither key is configured so offline/dev runs degrade cleanly.
     pub fn from_env() -> Option<Self> {
-        let api_key = std::env::var("OPPER_API_KEY")
+        let opper_key = std::env::var("OPPER_API_KEY")
             .ok()
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())?;
+            .filter(|s| !s.is_empty());
+        let openrouter_key = std::env::var("OPENROUTER_API_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let (provider, api_key, default_url) = opper_key
+            .map(|k| ("opper".to_string(), k, DEFAULT_OPPER_BASE_URL))
+            .or_else(|| {
+                openrouter_key.map(|k| ("openrouter".to_string(), k, DEFAULT_OPENROUTER_BASE_URL))
+            })?;
+
         let model = std::env::var("OPPER_MODEL")
             .ok()
+            .or_else(|| std::env::var("OPENROUTER_MODEL").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| DEFAULT_OPPER_MODEL.to_string());
@@ -90,7 +105,7 @@ impl OpperClient {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| DEFAULT_OPPER_BASE_URL.to_string());
+            .unwrap_or_else(|| default_url.to_string());
 
         let http = Client::builder()
             .timeout(Duration::from_secs(45))
@@ -100,12 +115,17 @@ impl OpperClient {
 
         Some(Self {
             http,
+            provider,
             api_key,
             endpoint,
             model,
             max_attempts: 3,
             base_backoff_ms: 400,
         })
+    }
+
+    pub fn provider_name(&self) -> &str {
+        &self.provider
     }
 
     pub fn new(api_key: String, endpoint: String, model: String) -> anyhow::Result<Self> {
@@ -115,6 +135,7 @@ impl OpperClient {
             .build()?;
         Ok(Self {
             http,
+            provider: "opper".to_string(),
             api_key,
             endpoint,
             model,
@@ -198,14 +219,21 @@ impl OpperClient {
             }
         });
 
-        let resp = self
+        let mut req_builder = self
             .http
             .post(&self.endpoint)
             .bearer_auth(&self.api_key)
-            .json(&payload)
+            .json(&payload);
+        if self.provider == "openrouter" {
+            req_builder = req_builder
+                .header("HTTP-Referer", "https://github.com/elitan/sweden")
+                .header("X-Title", "Regeringskollen");
+        }
+
+        let resp = req_builder
             .send()
             .await
-            .context("calling Opper.ai API")?;
+            .context("calling AI enrichment API")?;
 
         let status = resp.status();
         let body_text = resp
@@ -283,16 +311,18 @@ pub struct EnrichmentBatchReport {
     pub skipped_no_key: bool,
 }
 
-/// Enrich all documents lacking an enrichment row for [`CURRENT_PROMPT_VERSION`], up to `batch_limit`.
+/// Enrich documents lacking an enrichment row for [`CURRENT_PROMPT_VERSION`].
 ///
-/// Re-running on already-enriched documents performs **0** client calls because `list_unenriched_documents`
-/// filters strictly by `(document_id, prompt_version)`. Individual document failures are logged and skipped
-/// without aborting the batch.
-pub async fn enrich_pending_documents(
+/// When `sample_window` is `true`, considers only the deterministic top `batch_limit` priority
+/// documents so running `SYNC_MODE=sample` twice in a row makes strictly **0** AI calls on the
+/// second run. When `false` (`full` mode), enriches up to `batch_limit` unenriched documents across
+/// the full corpus. Individual document failures are logged and skipped without aborting the batch.
+pub async fn enrich_pending_documents_scoped(
     pool: &SqlitePool,
     client: Option<&dyn EnrichmentClient>,
     prompt_version: &str,
     batch_limit: i64,
+    sample_window: bool,
 ) -> anyhow::Result<EnrichmentBatchReport> {
     let Some(client) = client else {
         return Ok(EnrichmentBatchReport {
@@ -301,8 +331,11 @@ pub async fn enrich_pending_documents(
         });
     };
 
-    let candidates: Vec<UnenrichedDocument> =
-        db::list_unenriched_documents(pool, prompt_version, batch_limit).await?;
+    let candidates: Vec<UnenrichedDocument> = if sample_window {
+        db::list_unenriched_in_top_window(pool, prompt_version, batch_limit).await?
+    } else {
+        db::list_unenriched_documents(pool, prompt_version, batch_limit).await?
+    };
     let mut report = EnrichmentBatchReport::default();
 
     for doc in candidates {
@@ -375,6 +408,16 @@ pub async fn enrich_pending_documents(
         "completed enrichment batch"
     );
     Ok(report)
+}
+
+/// Convenience wrapper for enriching up to `batch_limit` unenriched documents across the full corpus.
+pub async fn enrich_pending_documents(
+    pool: &SqlitePool,
+    client: Option<&dyn EnrichmentClient>,
+    prompt_version: &str,
+    batch_limit: i64,
+) -> anyhow::Result<EnrichmentBatchReport> {
+    enrich_pending_documents_scoped(pool, client, prompt_version, batch_limit, false).await
 }
 
 fn doc_type_swedish_label(dt: DocumentDocType) -> &'static str {

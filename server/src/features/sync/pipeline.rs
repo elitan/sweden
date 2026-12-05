@@ -483,16 +483,17 @@ pub async fn run_sync_with_options(
         tx.commit().await?;
     }
 
-    // 10. Opper.ai structured enrichment (bounded batch per run; 0 calls for already-enriched docs)
-    let enrich_limit = match mode {
-        SyncRunMode::Sample => 12,
-        SyncRunMode::Full => 60,
+    // 10. Structured AI enrichment via Opper.ai / OpenRouter (0 calls for already-enriched docs)
+    let (enrich_limit, sample_window) = match mode {
+        SyncRunMode::Sample => (20_i64, true),
+        SyncRunMode::Full => (60_i64, false),
     };
-    let enrich_report = enrichment::enrich_pending_documents(
+    let enrich_report = enrichment::enrich_pending_documents_scoped(
         pool,
         enrichment_client,
         CURRENT_PROMPT_VERSION,
         enrich_limit,
+        sample_window,
     )
     .await?;
 
@@ -501,12 +502,13 @@ pub async fn run_sync_with_options(
         if enrich_report.skipped_no_key {
             json!({
                 "status": "skipped",
-                "reason": "OPPER_API_KEY not configured",
+                "reason": "OPPER_API_KEY / OPENROUTER_API_KEY not configured",
                 "prompt_version": CURRENT_PROMPT_VERSION,
             })
         } else {
             json!({
                 "status": if enrich_report.errors == 0 { "ok" } else { "partial" },
+                "model": enrichment_client.map(|c| c.model_name()).unwrap_or("unknown"),
                 "prompt_version": CURRENT_PROMPT_VERSION,
                 "attempted": enrich_report.attempted,
                 "created": enrich_report.created,

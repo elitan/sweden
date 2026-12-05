@@ -161,7 +161,7 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
             <Sparkles className="h-4 w-4 text-sky-400" />
-            Neutral AI-sammanfattning (Opper.ai)
+            Neutral AI-sammanfattning
           </h2>
           {leadEnrichment && (
             <span className="font-mono-nums text-[11px] text-muted-foreground">
