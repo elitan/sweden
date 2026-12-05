@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM chain_documents WHERE document_id = $1 AND chain_id != $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9c3aae64c7b2425889776266fe7a44741d6265f46fb52891a5d47b4c827961e8"
+}

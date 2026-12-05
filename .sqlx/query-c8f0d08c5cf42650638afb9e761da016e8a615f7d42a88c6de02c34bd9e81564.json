@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT department_id\n         FROM tenures\n         WHERE person_id = $1\n           AND role_kind IN ('prime_minister', 'minister')\n         ORDER BY\n           CASE\n             WHEN valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $2) THEN 0\n             ELSE 1\n           END ASC,\n           valid_from DESC,\n           id DESC\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "department_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "department_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c8f0d08c5cf42650638afb9e761da016e8a615f7d42a88c6de02c34bd9e81564"
+}

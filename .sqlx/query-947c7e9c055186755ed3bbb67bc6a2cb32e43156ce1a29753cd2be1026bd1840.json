@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO departments (id, code, slug, name, is_prime_ministers_office, is_active, source_url)\n         VALUES ($1, $2, $3, $4, $5, $6, $7)\n         ON CONFLICT(code) DO UPDATE SET\n             slug = excluded.slug,\n             name = excluded.name,\n             is_prime_ministers_office = excluded.is_prime_ministers_office,\n             is_active = excluded.is_active,\n             source_url = COALESCE(excluded.source_url, departments.source_url),\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "947c7e9c055186755ed3bbb67bc6a2cb32e43156ce1a29753cd2be1026bd1840"
+}

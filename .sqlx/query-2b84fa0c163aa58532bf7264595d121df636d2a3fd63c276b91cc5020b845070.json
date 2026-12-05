@@ -1,0 +1,70 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n            (SELECT count(*) FROM departments) AS \"departments!: i64\",\n            (SELECT count(*) FROM people) AS \"people!: i64\",\n            (SELECT count(*) FROM tenures) AS \"tenures!: i64\",\n            (SELECT count(*) FROM agencies) AS \"agencies!: i64\",\n            (SELECT count(*) FROM documents) AS \"documents!: i64\",\n            (SELECT count(*) FROM legislative_chains) AS \"chains!: i64\",\n            (SELECT count(*) FROM chain_documents) AS \"chain_documents!: i64\",\n            (SELECT count(*) FROM document_enrichments) AS \"enrichments!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "departments!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "people!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "tenures!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "agencies!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "documents!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "chains!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "chain_documents!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "enrichments!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2b84fa0c163aa58532bf7264595d121df636d2a3fd63c276b91cc5020b845070"
+}

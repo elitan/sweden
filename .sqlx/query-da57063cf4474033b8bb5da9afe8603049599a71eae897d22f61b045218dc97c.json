@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, department_id, slug, name, short_name, org_number, category, source_name, source_url, created_at, updated_at\n         FROM agencies\n         ORDER BY name ASC, id ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "department_id",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "short_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "short_name"
+          }
+        }
+      },
+      {
+        "name": "org_number",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "org_number"
+          }
+        }
+      },
+      {
+        "name": "category",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "name": "source_name",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "source_name"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 9,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 10,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "da57063cf4474033b8bb5da9afe8603049599a71eae897d22f61b045218dc97c"
+}

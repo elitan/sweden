@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.department_id, d.doc_type, d.canonical_code, d.title,\n                  d.published_date, d.submitted_date, d.answered_date, d.source_url,\n                  (SELECT c.slug FROM chain_documents cd\n                   JOIN legislative_chains c ON c.id = cd.chain_id\n                   WHERE cd.document_id = d.id\n                   LIMIT 1) AS \"chain_slug: String\"\n           FROM documents d\n           ORDER BY d.published_date DESC, d.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "department_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "published_date",
+        "ordinal": 4,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_date"
+          }
+        }
+      },
+      {
+        "name": "submitted_date",
+        "ordinal": 5,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "submitted_date"
+          }
+        }
+      },
+      {
+        "name": "answered_date",
+        "ordinal": 6,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "answered_date"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "name": "chain_slug: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "dca6602d90e1221897d58de67cb9ba948492d69b0e5a5f874405e19636bed261"
+}

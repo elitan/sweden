@@ -1,0 +1,141 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id, c.slug, c.title, c.current_stage, c.started_date, c.latest_date,\n                  c.decided_date, c.friction_rating,\n                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS \"document_count!: i64\",\n                  (SELECT d.canonical_code FROM chain_documents cd\n                   JOIN documents d ON d.id = cd.document_id\n                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL\n                   ORDER BY d.published_date DESC, d.id DESC\n                   LIMIT 1) AS \"primary_code: String\",\n                  (SELECT e.headline FROM chain_documents cd\n                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $2\n                   WHERE cd.chain_id = c.id\n                   ORDER BY e.created_at DESC\n                   LIMIT 1) AS \"ai_headline: String\"\n           FROM legislative_chains c\n           WHERE c.department_id = $1\n           ORDER BY c.latest_date DESC, c.id DESC\n           LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "current_stage",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "current_stage"
+          }
+        }
+      },
+      {
+        "name": "started_date",
+        "ordinal": 4,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "started_date"
+          }
+        }
+      },
+      {
+        "name": "latest_date",
+        "ordinal": 5,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "latest_date"
+          }
+        }
+      },
+      {
+        "name": "decided_date",
+        "ordinal": 6,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "decided_date"
+          }
+        }
+      },
+      {
+        "name": "friction_rating",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "friction_rating"
+          }
+        }
+      },
+      {
+        "name": "document_count!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "primary_code: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "ai_headline: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "headline"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "a67a7fa4f2bc121d4c2cb8787c0614b00791d8cdb7ed1ee2e38e3c5234477704"
+}

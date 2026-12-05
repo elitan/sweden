@@ -74,6 +74,10 @@ build:
     cd web && bun run build
     cargo build --release -p server
 
+# Run data sync + chain linking + AI enrichment (SYNC_MODE=sample|full, default sample).
+sync *args:
+    cargo run -p server --bin sync -- {{args}}
+
 # Format Rust code.
 fmt:
     cargo fmt --all

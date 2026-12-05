@@ -1,0 +1,743 @@
+//! RPC procedures for overview, constitutional org chart, minister scorecards, legislative cases, and status.
+
+use std::collections::{BTreeSet, HashMap};
+
+use chrono::Utc;
+use northstack::{Ctx, RpcError, RpcResult};
+use uuid::Uuid;
+
+use super::db;
+use super::kpi::{self, ChainKpiRow, DocKpiRow, MIN_CYCLE_TIME_SAMPLES};
+use super::types::*;
+use crate::AppState;
+use crate::features::sync::db as sync_db;
+use crate::features::sync::enrichment::{CURRENT_PROMPT_VERSION, OpperClient};
+
+const CONSTITUTIONAL_NOTICE: &str = "Enligt regeringsformen (12 kap. 2 §) råder förbud mot ministerstyre i Sverige. \
+    Statsråd leder departementen inom Regeringskansliet (heldragen linje), men statliga förvaltningsmyndigheter \
+    är självständiga och styrs kollektivt av hela regeringen via regleringsbrev och förordningar (streckad linje).";
+
+pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutput> {
+    let pool = &ctx.state.db;
+    let as_of = Utc::now().date_naive();
+
+    let (departments, tenures, agencies, chains, docs, latest_successful_sync) = tokio::try_join!(
+        db::list_active_departments(pool),
+        db::list_current_tenures(pool),
+        db::list_all_agencies(pool),
+        db::list_all_chains_for_kpi(pool),
+        db::list_all_docs_for_kpi(pool),
+        db::get_latest_successful_sync(pool),
+    )?;
+
+    let mut ministers_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
+    let mut staff_count_by_dept: HashMap<Uuid, i64> = HashMap::new();
+    let mut parties_set: BTreeSet<String> = BTreeSet::new();
+    let mut active_ministers_total: i64 = 0;
+    let mut active_staff_total: i64 = 0;
+
+    for t in tenures {
+        match t.role_kind {
+            TenureRoleKind::PrimeMinister | TenureRoleKind::Minister => {
+                active_ministers_total += 1;
+                if let Some(p) = &t.party {
+                    parties_set.insert(p.clone());
+                }
+                ministers_by_dept
+                    .entry(t.department_id)
+                    .or_default()
+                    .push(MinisterBadge {
+                        id: t.person_id,
+                        slug: t.slug,
+                        full_name: t.full_name,
+                        role_title: t.role_title,
+                        role_kind: t.role_kind,
+                        party: t.party,
+                        portrait_url: t.portrait_url,
+                        valid_from: t.valid_from,
+                        valid_to: t.valid_to,
+                    });
+            }
+            TenureRoleKind::StateSecretary => {
+                active_staff_total += 1;
+                *staff_count_by_dept.entry(t.department_id).or_default() += 1;
+            }
+        }
+    }
+
+    let mut agency_count_by_dept: HashMap<Uuid, i64> = HashMap::new();
+    for ag in &agencies {
+        *agency_count_by_dept.entry(ag.department_id).or_default() += 1;
+    }
+
+    let mut chains_by_dept: HashMap<Uuid, Vec<ChainKpiRow>> = HashMap::new();
+    let mut all_chain_rows: Vec<ChainKpiRow> = Vec::with_capacity(chains.len());
+    for c in &chains {
+        let row = ChainKpiRow {
+            current_stage: c.current_stage,
+            started_date: c.started_date,
+            decided_date: c.decided_date,
+            friction_rating: c.friction_rating.map(FrictionLevel::from),
+        };
+        if let Some(dept_id) = c.department_id {
+            chains_by_dept.entry(dept_id).or_default().push(row.clone());
+        }
+        all_chain_rows.push(row);
+    }
+
+    let mut docs_by_dept: HashMap<Uuid, Vec<DocKpiRow>> = HashMap::new();
+    let mut latest_event_by_dept: HashMap<Uuid, LatestEventSummary> = HashMap::new();
+    let mut all_doc_rows: Vec<DocKpiRow> = Vec::with_capacity(docs.len());
+
+    for d in &docs {
+        let row = DocKpiRow {
+            doc_type: d.doc_type,
+            published_date: d.published_date,
+            submitted_date: d.submitted_date,
+            answered_date: d.answered_date,
+        };
+        if let Some(dept_id) = d.department_id {
+            docs_by_dept.entry(dept_id).or_default().push(row.clone());
+            // `docs` is ordered newest-first, so the first hit per department is its latest event
+            latest_event_by_dept
+                .entry(dept_id)
+                .or_insert_with(|| LatestEventSummary {
+                    title: d.title.clone(),
+                    doc_type: d.doc_type,
+                    canonical_code: d.canonical_code.clone(),
+                    published_date: d.published_date,
+                    chain_slug: d.chain_slug.clone(),
+                    source_url: d.source_url.clone(),
+                });
+        }
+        all_doc_rows.push(row);
+    }
+
+    let dept_rows: Vec<DepartmentOverviewRow> = departments
+        .iter()
+        .map(|dept| {
+            let dept_chains = chains_by_dept
+                .get(&dept.id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let dept_docs = docs_by_dept.get(&dept.id).map(Vec::as_slice).unwrap_or(&[]);
+            let kpis = kpi::compute_department_kpis(dept_chains, dept_docs, as_of);
+
+            DepartmentOverviewRow {
+                id: dept.id,
+                code: dept.code.clone(),
+                slug: dept.slug.clone(),
+                name: dept.name.clone(),
+                is_prime_ministers_office: dept.is_prime_ministers_office,
+                ministers: ministers_by_dept.remove(&dept.id).unwrap_or_default(),
+                agency_count: agency_count_by_dept.get(&dept.id).copied().unwrap_or(0),
+                state_secretary_count: staff_count_by_dept.get(&dept.id).copied().unwrap_or(0),
+                kpis,
+                latest_event: latest_event_by_dept.remove(&dept.id),
+            }
+        })
+        .collect();
+
+    let summary = OverviewSummary {
+        active_departments: departments.len() as i64,
+        active_ministers: active_ministers_total,
+        active_state_secretaries: active_staff_total,
+        total_agencies: agencies.len() as i64,
+        total_chains: chains.len() as i64,
+        total_documents: docs.len() as i64,
+        overall_cycle_time: kpi::compute_cycle_time(&all_chain_rows, MIN_CYCLE_TIME_SAMPLES),
+        overall_answer_sla: kpi::compute_answer_sla(&all_doc_rows),
+        overall_friction: kpi::compute_friction_counts(&all_chain_rows),
+    };
+
+    Ok(OverviewOutput {
+        summary,
+        latest_successful_sync,
+        departments: dept_rows,
+        parties: parties_set.into_iter().collect(),
+    })
+}
+
+pub async fn org_chart(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OrgChartOutput> {
+    let pool = &ctx.state.db;
+    let as_of = Utc::now().date_naive();
+
+    let (departments, tenures, agencies, chains, docs, latest_sync) = tokio::try_join!(
+        db::list_active_departments(pool),
+        db::list_current_tenures(pool),
+        db::list_all_agencies(pool),
+        db::list_all_chains_for_kpi(pool),
+        db::list_all_docs_for_kpi(pool),
+        db::get_latest_successful_sync(pool),
+    )?;
+
+    let name_by_person_id: HashMap<Uuid, String> = tenures
+        .iter()
+        .map(|t| (t.person_id, t.full_name.clone()))
+        .collect();
+
+    let mut ministers_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
+    let mut staff_by_dept: HashMap<Uuid, Vec<PoliticalStaffMember>> = HashMap::new();
+    let mut parties_set: BTreeSet<String> = BTreeSet::new();
+    let mut prime_minister: Option<MinisterBadge> = None;
+
+    for t in tenures {
+        match t.role_kind {
+            TenureRoleKind::PrimeMinister | TenureRoleKind::Minister => {
+                if let Some(p) = &t.party {
+                    parties_set.insert(p.clone());
+                }
+                let badge = MinisterBadge {
+                    id: t.person_id,
+                    slug: t.slug,
+                    full_name: t.full_name,
+                    role_title: t.role_title,
+                    role_kind: t.role_kind,
+                    party: t.party,
+                    portrait_url: t.portrait_url,
+                    valid_from: t.valid_from,
+                    valid_to: t.valid_to,
+                };
+                if t.role_kind == TenureRoleKind::PrimeMinister {
+                    prime_minister = Some(badge.clone());
+                }
+                ministers_by_dept
+                    .entry(t.department_id)
+                    .or_default()
+                    .push(badge);
+            }
+            TenureRoleKind::StateSecretary => {
+                let reports_to_name = t
+                    .reports_to_person_id
+                    .and_then(|rid| name_by_person_id.get(&rid).cloned());
+                staff_by_dept
+                    .entry(t.department_id)
+                    .or_default()
+                    .push(PoliticalStaffMember {
+                        id: t.person_id,
+                        full_name: t.full_name,
+                        role_title: t.role_title,
+                        party: t.party,
+                        reports_to_name,
+                        valid_from: t.valid_from,
+                        source_url: t.source_url,
+                    });
+            }
+        }
+    }
+
+    let mut agencies_by_dept: HashMap<Uuid, Vec<OrgAgencyItem>> = HashMap::new();
+    for ag in agencies {
+        agencies_by_dept
+            .entry(ag.department_id)
+            .or_default()
+            .push(OrgAgencyItem {
+                id: ag.id,
+                slug: ag.slug,
+                name: ag.name,
+                short_name: ag.short_name,
+                org_number: ag.org_number,
+                category: ag.category,
+                source_name: ag.source_name,
+                source_url: ag.source_url,
+            });
+    }
+
+    let mut chains_by_dept: HashMap<Uuid, Vec<ChainKpiRow>> = HashMap::new();
+    for c in chains {
+        if let Some(dept_id) = c.department_id {
+            chains_by_dept
+                .entry(dept_id)
+                .or_default()
+                .push(ChainKpiRow {
+                    current_stage: c.current_stage,
+                    started_date: c.started_date,
+                    decided_date: c.decided_date,
+                    friction_rating: c.friction_rating.map(FrictionLevel::from),
+                });
+        }
+    }
+
+    let mut docs_by_dept: HashMap<Uuid, Vec<DocKpiRow>> = HashMap::new();
+    for d in docs {
+        if let Some(dept_id) = d.department_id {
+            docs_by_dept.entry(dept_id).or_default().push(DocKpiRow {
+                doc_type: d.doc_type,
+                published_date: d.published_date,
+                submitted_date: d.submitted_date,
+                answered_date: d.answered_date,
+            });
+        }
+    }
+
+    let mut prime_ministers_office: Option<OrgDepartmentNode> = None;
+    let mut ministry_nodes: Vec<OrgDepartmentNode> = Vec::new();
+
+    for dept in departments {
+        let dept_chains = chains_by_dept
+            .get(&dept.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let dept_docs = docs_by_dept.get(&dept.id).map(Vec::as_slice).unwrap_or(&[]);
+        let kpis = kpi::compute_department_kpis(dept_chains, dept_docs, as_of);
+
+        let node = OrgDepartmentNode {
+            id: dept.id,
+            code: dept.code,
+            slug: dept.slug,
+            name: dept.name,
+            is_prime_ministers_office: dept.is_prime_ministers_office,
+            source_url: dept.source_url,
+            ministers: ministers_by_dept.remove(&dept.id).unwrap_or_default(),
+            political_staff: staff_by_dept.remove(&dept.id).unwrap_or_default(),
+            agencies: agencies_by_dept.remove(&dept.id).unwrap_or_default(),
+            kpis,
+        };
+
+        if node.is_prime_ministers_office {
+            prime_ministers_office = Some(node);
+        } else {
+            ministry_nodes.push(node);
+        }
+    }
+
+    Ok(OrgChartOutput {
+        prime_minister,
+        prime_ministers_office,
+        departments: ministry_nodes,
+        parties: parties_set.into_iter().collect(),
+        constitutional_notice: CONSTITUTIONAL_NOTICE.to_string(),
+        latest_sync_at: latest_sync.and_then(|s| s.finished_at),
+    })
+}
+
+pub async fn minister_detail(
+    ctx: Ctx<AppState>,
+    input: MinisterDetailInput,
+) -> RpcResult<MinisterDetailOutput> {
+    let pool = &ctx.state.db;
+    let as_of = Utc::now().date_naive();
+
+    let person = db::get_person_by_slug(pool, input.slug.trim())
+        .await?
+        .ok_or_else(|| RpcError::not_found(format!("Statsrådet '{}' hittades inte", input.slug)))?;
+
+    let tenures = db::list_person_tenures(pool, person.id).await?;
+    let primary_dept_id = tenures.first().map(|t| t.department_id);
+
+    let tenure_history: Vec<TenureHistoryItem> = tenures
+        .iter()
+        .map(|t| TenureHistoryItem {
+            id: t.id,
+            department_code: t.department_code.clone(),
+            department_name: t.department_name.clone(),
+            role_title: t.role_title.clone(),
+            role_kind: t.role_kind,
+            valid_from: t.valid_from,
+            valid_to: t.valid_to,
+            is_current: t.is_current,
+        })
+        .collect();
+    let current_tenure = tenure_history.iter().find(|t| t.is_current).cloned();
+
+    let person_questions = db::list_person_questions_for_sla(pool, person.id).await?;
+    let personal_doc_rows: Vec<DocKpiRow> = person_questions
+        .into_iter()
+        .map(|q| DocKpiRow {
+            doc_type: q.doc_type,
+            published_date: q.published_date,
+            submitted_date: q.submitted_date,
+            answered_date: q.answered_date,
+        })
+        .collect();
+    let personal_answer_sla = kpi::compute_answer_sla(&personal_doc_rows);
+
+    let (
+        department,
+        department_ministers,
+        political_staff,
+        agency_count,
+        department_kpis,
+        active_chains,
+        changelog,
+    ) = if let Some(dept_id) = primary_dept_id {
+        let (dept, dept_tenures, ag_count, dept_chains, dept_docs, pipeline_rows, changelog_rows) =
+            tokio::try_join!(
+                db::get_department_by_id(pool, dept_id),
+                db::list_current_tenures_for_department(pool, dept_id),
+                db::count_agencies_for_department(pool, dept_id),
+                db::list_department_chains_for_kpi(pool, dept_id),
+                db::list_department_docs_for_kpi(pool, dept_id),
+                db::list_department_pipeline_chains(pool, dept_id, 40),
+                db::list_department_changelog(pool, dept_id, 30),
+            )?;
+
+        let name_map: HashMap<Uuid, String> = dept_tenures
+            .iter()
+            .map(|t| (t.person_id, t.full_name.clone()))
+            .collect();
+        let mut mins = Vec::new();
+        let mut staff = Vec::new();
+        for t in dept_tenures {
+            match t.role_kind {
+                TenureRoleKind::PrimeMinister | TenureRoleKind::Minister => {
+                    mins.push(MinisterBadge {
+                        id: t.person_id,
+                        slug: t.slug,
+                        full_name: t.full_name,
+                        role_title: t.role_title,
+                        role_kind: t.role_kind,
+                        party: t.party,
+                        portrait_url: t.portrait_url,
+                        valid_from: t.valid_from,
+                        valid_to: t.valid_to,
+                    });
+                }
+                TenureRoleKind::StateSecretary => {
+                    // Show staff assigned to this minister first, plus ministry-wide coordination staff
+                    let reports_to_name = t
+                        .reports_to_person_id
+                        .and_then(|rid| name_map.get(&rid).cloned());
+                    staff.push(PoliticalStaffMember {
+                        id: t.person_id,
+                        full_name: t.full_name,
+                        role_title: t.role_title,
+                        party: t.party,
+                        reports_to_name,
+                        valid_from: t.valid_from,
+                        source_url: t.source_url,
+                    });
+                }
+            }
+        }
+
+        let chain_kpi_rows: Vec<ChainKpiRow> = dept_chains
+            .into_iter()
+            .map(|c| ChainKpiRow {
+                current_stage: c.current_stage,
+                started_date: c.started_date,
+                decided_date: c.decided_date,
+                friction_rating: c.friction_rating.map(FrictionLevel::from),
+            })
+            .collect();
+        let doc_kpi_rows: Vec<DocKpiRow> = dept_docs
+            .into_iter()
+            .map(|d| DocKpiRow {
+                doc_type: d.doc_type,
+                published_date: d.published_date,
+                submitted_date: d.submitted_date,
+                answered_date: d.answered_date,
+            })
+            .collect();
+        let kpis = kpi::compute_department_kpis(&chain_kpi_rows, &doc_kpi_rows, as_of);
+
+        let active_chains = pipeline_rows
+            .into_iter()
+            .map(|c| PipelineChainItem {
+                id: c.id,
+                slug: c.slug,
+                title: c.title,
+                current_stage: c.current_stage,
+                started_date: c.started_date,
+                latest_date: c.latest_date,
+                decided_date: c.decided_date,
+                document_count: c.document_count,
+                friction_rating: c.friction_rating.map(FrictionLevel::from),
+                primary_code: c.primary_code,
+                ai_headline: c.ai_headline,
+            })
+            .collect();
+
+        let changelog = changelog_rows
+            .into_iter()
+            .map(|r| {
+                let enrichment = build_enrichment_summary(
+                    r.enrich_prompt_version,
+                    r.enrich_model,
+                    r.enrich_headline,
+                    r.enrich_summary,
+                    r.enrich_impacts_json,
+                    r.enrich_friction_rating,
+                    r.enrich_friction_rationale,
+                );
+                ChangelogEntry {
+                    document_id: r.document_id,
+                    doc_type: r.doc_type,
+                    canonical_code: r.canonical_code,
+                    title: r.title,
+                    published_date: r.published_date,
+                    status_text: r.status_text,
+                    source_system: r.source_system,
+                    source_url: r.source_url,
+                    chain_slug: r.chain_slug,
+                    enrichment,
+                    outcome: r.outcome.map(FrictionLevel::from),
+                }
+            })
+            .collect();
+
+        (dept, mins, staff, ag_count, kpis, active_chains, changelog)
+    } else {
+        (
+            None,
+            Vec::new(),
+            Vec::new(),
+            0,
+            kpi::compute_department_kpis(&[], &[], as_of),
+            Vec::new(),
+            Vec::new(),
+        )
+    };
+
+    Ok(MinisterDetailOutput {
+        person,
+        current_tenure,
+        tenure_history,
+        department,
+        department_ministers,
+        political_staff,
+        agency_count,
+        department_kpis,
+        personal_answer_sla,
+        active_chains,
+        changelog,
+    })
+}
+
+pub async fn case_detail(
+    ctx: Ctx<AppState>,
+    input: CaseDetailInput,
+) -> RpcResult<CaseDetailOutput> {
+    let pool = &ctx.state.db;
+    let header = db::get_case_by_slug(pool, input.slug.trim())
+        .await?
+        .ok_or_else(|| RpcError::not_found(format!("Ärendet '{}' hittades inte", input.slug)))?;
+
+    let timeline_rows = db::list_case_timeline(pool, header.id).await?;
+
+    let (department, department_ministers) = if let Some(dept_id) = header.department_id {
+        let (dept, tenures) = tokio::try_join!(
+            db::get_department_by_id(pool, dept_id),
+            db::list_current_tenures_for_department(pool, dept_id),
+        )?;
+        let mins = tenures
+            .into_iter()
+            .filter(|t| {
+                matches!(
+                    t.role_kind,
+                    TenureRoleKind::PrimeMinister | TenureRoleKind::Minister
+                )
+            })
+            .map(|t| MinisterBadge {
+                id: t.person_id,
+                slug: t.slug,
+                full_name: t.full_name,
+                role_title: t.role_title,
+                role_kind: t.role_kind,
+                party: t.party,
+                portrait_url: t.portrait_url,
+                valid_from: t.valid_from,
+                valid_to: t.valid_to,
+            })
+            .collect();
+        (dept, mins)
+    } else {
+        (None, Vec::new())
+    };
+
+    let timeline: Vec<CaseTimelineDocument> = timeline_rows
+        .into_iter()
+        .map(|r| {
+            let enrichment = build_enrichment_summary(
+                r.enrich_prompt_version,
+                r.enrich_model,
+                r.enrich_headline,
+                r.enrich_summary,
+                r.enrich_impacts_json,
+                r.enrich_friction_rating,
+                r.enrich_friction_rationale,
+            );
+            CaseTimelineDocument {
+                document_id: r.document_id,
+                external_id: r.external_id,
+                doc_type: r.doc_type,
+                stage: r.stage,
+                link_source: r.link_source,
+                matched_citation: r.matched_citation,
+                canonical_code: r.canonical_code,
+                title: r.title,
+                published_date: r.published_date,
+                decided_date: r.decided_date,
+                committee_code: r.committee_code,
+                status_text: r.status_text,
+                outcome: r.outcome.map(FrictionLevel::from),
+                source_system: r.source_system,
+                source_url: r.source_url,
+                summary_excerpt: r.summary_excerpt,
+                enrichment,
+            }
+        })
+        .collect();
+
+    // Pick the most recent / highest-stage AI enrichment as the chain's lead summary
+    let lead_enrichment = timeline
+        .iter()
+        .rev()
+        .find_map(|item| item.enrichment.clone());
+
+    let cycle_time_days = header.decided_date.and_then(|dec| {
+        let days = (dec - header.started_date).num_days();
+        if days > 0 { Some(days) } else { None }
+    });
+
+    Ok(CaseDetailOutput {
+        id: header.id,
+        slug: header.slug,
+        chain_key: header.chain_key,
+        title: header.title,
+        current_stage: header.current_stage,
+        started_date: header.started_date,
+        latest_date: header.latest_date,
+        decided_date: header.decided_date,
+        cycle_time_days,
+        friction_rating: header.friction_rating.map(FrictionLevel::from),
+        department,
+        department_ministers,
+        lead_enrichment,
+        timeline,
+    })
+}
+
+pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
+    let pool = &ctx.state.db;
+    let (recent_runs, counts) = tokio::try_join!(
+        sync_db::list_sync_runs(pool, 20),
+        db::fetch_status_counts(pool),
+    )?;
+    let latest_run = recent_runs.first().cloned();
+    let opper_configured = OpperClient::from_env().is_some();
+
+    let source_status = |key: &str, fallback: &str| -> String {
+        latest_run
+            .as_ref()
+            .and_then(|r| r.source_summary.get(key))
+            .and_then(|v| v.get("status"))
+            .and_then(|v| v.as_str())
+            .unwrap_or(fallback)
+            .to_string()
+    };
+
+    let data_sources = vec![
+        DataSourceCard {
+            id: "riksdagen".to_string(),
+            tier: "Tier 1 · Primär".to_string(),
+            name: "Riksdagens öppna data".to_string(),
+            url: "https://data.riksdagen.se".to_string(),
+            status: source_status("riksdagen", "pending"),
+            description: "Statsråd, historiska mandatperioder, propositioner, betänkanden, interpellationer, skriftliga frågor, direktiv, SOU och SFS.".to_string(),
+            record_count: counts.riksdagen_docs,
+        },
+        DataSourceCard {
+            id: "g0v_regeringen".to_string(),
+            tier: "Tier 2 · Defensiv".to_string(),
+            name: "g0v.se & Regeringen.se".to_string(),
+            url: "https://g0v.se".to_string(),
+            status: source_status("g0v_regeringen", "pending"),
+            description: "Remisser, lagrådsremisser, förstadiekedjor samt statssekreterare i Regeringskansliet.".to_string(),
+            record_count: counts.g0v_docs,
+        },
+        DataSourceCard {
+            id: "agencies".to_string(),
+            tier: "Tier 3 · Baslinje".to_string(),
+            name: "Myndighetsregistret (SCB / Regeringen.se)".to_string(),
+            url: "https://www.regeringen.se/myndigheter-med-flera/".to_string(),
+            status: source_status("agencies", "ok"),
+            description: "Versionshanterad och källhänvisad koppling mellan centrala statliga myndigheter och departement bakom utbytbart adaptergränssnitt.".to_string(),
+            record_count: counts.agencies,
+        },
+        DataSourceCard {
+            id: "opper_ai".to_string(),
+            tier: "AI-berikning".to_string(),
+            name: "Opper.ai (strukturerad JSON-output)".to_string(),
+            url: "https://api.opper.ai".to_string(),
+            status: source_status(
+                "opper_ai",
+                if opper_configured { "ready" } else { "skipped" },
+            ),
+            description: "Neutral svensk sammanfattning (rubrik, 2 meningar, 1–3 effekter) och saklig friktionsklassificering versionerad per prompt_version.".to_string(),
+            record_count: counts.enrichments,
+        },
+    ];
+
+    let methodology = vec![
+        MethodologyNote {
+            title: "Konstitutionell avgränsning (inget ministerstyre)".to_string(),
+            body: CONSTITUTIONAL_NOTICE.to_string(),
+        },
+        MethodologyNote {
+            title: "Bevarad historik vid ministerbyten".to_string(),
+            body: "Alla dokument binds till departement och publiceringsdatum (inte hårt till en enskild person). Tjänstgöringsperioder tidsstämplas med valid_from och valid_to så att departementshistoriken är intakt vid regeringsombildningar.".to_string(),
+        },
+        MethodologyNote {
+            title: "Ledtid (Cycle Time) och ärliga tomma tillstånd".to_string(),
+            body: format!(
+                "Cycle Time beräknas som medianen i kalenderdagar från första länkade dokumentet i kedjan till riksdagsbeslut (betänkande/SFS). För att undvika missvisande tal krävs minst {} avslutade flerstegskedjor; annars visas \"Otillräckligt underlag\".",
+                MIN_CYCLE_TIME_SAMPLES
+            ),
+        },
+        MethodologyNote {
+            title: "Svars-SLA på skriftliga frågor och interpellationer".to_string(),
+            body: "Beräknas på faktiska inlämnings- och svarsdatum (dokaktivitet INL/BESV) från Riksdagens API. Obesvarade frågor redovisas separat och påverkar inte snittiden för besvarade frågor.".to_string(),
+        },
+        MethodologyNote {
+            title: "Friktionsklassificering & 100 % idempotens".to_string(),
+            body: "Friktion (approved / remarks / rejected / neutral) hämtas deterministiskt ur utskottsförslag samt kompletteras med Opper.ai där underlag finns. Varje dokument berikas högst en gång per prompt_version; omsynkning skapar 0 dubbletter och 0 onödiga AI-anrop.".to_string(),
+        },
+    ];
+
+    Ok(StatusOutput {
+        latest_run,
+        recent_runs,
+        counts: SystemCounts {
+            departments: counts.departments,
+            active_ministers: counts.active_ministers,
+            active_state_secretaries: counts.active_state_secretaries,
+            agencies: counts.agencies,
+            documents: counts.documents,
+            chains: counts.chains,
+            enrichments: counts.enrichments,
+            enrichable_documents: counts.enrichable_documents,
+        },
+        data_sources,
+        opper_configured,
+        prompt_version: CURRENT_PROMPT_VERSION.to_string(),
+        cron_schedule: "0 0 */6 * * * (var 6:e timme UTC)".to_string(),
+        methodology,
+    })
+}
+
+fn build_enrichment_summary(
+    prompt_version: Option<String>,
+    model: Option<String>,
+    headline: Option<String>,
+    summary: Option<String>,
+    impacts_json: Option<serde_json::Value>,
+    friction_rating: Option<DocumentEnrichmentFrictionRating>,
+    friction_rationale: Option<String>,
+) -> Option<EnrichmentSummary> {
+    let headline = headline?;
+    let summary = summary?;
+    let impacts: Vec<String> = impacts_json
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+
+    Some(EnrichmentSummary {
+        prompt_version: prompt_version.unwrap_or_else(|| CURRENT_PROMPT_VERSION.to_string()),
+        model: model.unwrap_or_else(|| "opper".to_string()),
+        headline,
+        summary,
+        impacts,
+        friction_rating: friction_rating.map(FrictionLevel::from),
+        friction_rationale,
+    })
+}

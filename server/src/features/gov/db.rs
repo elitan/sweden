@@ -1,0 +1,521 @@
+//! All read-only SQL queries for the government KPI, org chart, scorecard, case, and status views.
+
+use chrono::NaiveDate;
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+use crate::db::{
+    Agency, ChainDocumentLinkSource, ChainDocumentStage, Department, DocumentDocType,
+    DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
+    LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person, SyncRun, TenureRoleKind,
+};
+use crate::features::sync::enrichment::CURRENT_PROMPT_VERSION;
+
+pub async fn list_active_departments(db: &SqlitePool) -> sqlx::Result<Vec<Department>> {
+    sqlx::query_as!(
+        Department,
+        "SELECT id, code, slug, name, is_prime_ministers_office, is_active, source_url, created_at, updated_at
+         FROM departments
+         WHERE is_active = true
+         ORDER BY is_prime_ministers_office DESC, name ASC, id ASC"
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn get_department_by_id(db: &SqlitePool, id: Uuid) -> sqlx::Result<Option<Department>> {
+    sqlx::query_as!(
+        Department,
+        "SELECT id, code, slug, name, is_prime_ministers_office, is_active, source_url, created_at, updated_at
+         FROM departments
+         WHERE id = $1",
+        id
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub struct ActiveTenureWithPerson {
+    pub person_id: Uuid,
+    pub slug: String,
+    pub full_name: String,
+    pub party: Option<String>,
+    pub portrait_url: Option<String>,
+    pub department_id: Uuid,
+    pub reports_to_person_id: Option<Uuid>,
+    pub role_title: String,
+    pub role_kind: TenureRoleKind,
+    pub valid_from: NaiveDate,
+    pub valid_to: Option<NaiveDate>,
+    pub source_url: Option<String>,
+}
+
+pub async fn list_current_tenures(db: &SqlitePool) -> sqlx::Result<Vec<ActiveTenureWithPerson>> {
+    sqlx::query_as!(
+        ActiveTenureWithPerson,
+        "SELECT t.person_id, p.slug, p.full_name, p.party, p.portrait_url,
+                t.department_id, t.reports_to_person_id, t.role_title, t.role_kind,
+                t.valid_from, t.valid_to, t.source_url
+         FROM tenures t
+         JOIN people p ON p.id = t.person_id
+         WHERE t.is_current = true
+         ORDER BY
+           CASE t.role_kind
+             WHEN 'prime_minister' THEN 0
+             WHEN 'minister' THEN 1
+             ELSE 2
+           END ASC,
+           p.last_name ASC,
+           p.first_name ASC,
+           t.id ASC"
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_current_tenures_for_department(
+    db: &SqlitePool,
+    department_id: Uuid,
+) -> sqlx::Result<Vec<ActiveTenureWithPerson>> {
+    sqlx::query_as!(
+        ActiveTenureWithPerson,
+        "SELECT t.person_id, p.slug, p.full_name, p.party, p.portrait_url,
+                t.department_id, t.reports_to_person_id, t.role_title, t.role_kind,
+                t.valid_from, t.valid_to, t.source_url
+         FROM tenures t
+         JOIN people p ON p.id = t.person_id
+         WHERE t.department_id = $1 AND t.is_current = true
+         ORDER BY
+           CASE t.role_kind
+             WHEN 'prime_minister' THEN 0
+             WHEN 'minister' THEN 1
+             ELSE 2
+           END ASC,
+           p.last_name ASC,
+           p.first_name ASC,
+           t.id ASC",
+        department_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_all_agencies(db: &SqlitePool) -> sqlx::Result<Vec<Agency>> {
+    sqlx::query_as!(
+        Agency,
+        "SELECT id, department_id, slug, name, short_name, org_number, category, source_name, source_url, created_at, updated_at
+         FROM agencies
+         ORDER BY name ASC, id ASC"
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn count_agencies_for_department(
+    db: &SqlitePool,
+    department_id: Uuid,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!: i64" FROM agencies WHERE department_id = $1"#,
+        department_id,
+    )
+    .fetch_one(db)
+    .await
+}
+
+pub struct ChainOverviewRecord {
+    pub department_id: Option<Uuid>,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub friction_rating: Option<LegislativeChainFrictionRating>,
+}
+
+pub async fn list_all_chains_for_kpi(db: &SqlitePool) -> sqlx::Result<Vec<ChainOverviewRecord>> {
+    sqlx::query_as!(
+        ChainOverviewRecord,
+        "SELECT department_id, current_stage, started_date, decided_date, friction_rating
+         FROM legislative_chains"
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_department_chains_for_kpi(
+    db: &SqlitePool,
+    department_id: Uuid,
+) -> sqlx::Result<Vec<ChainOverviewRecord>> {
+    sqlx::query_as!(
+        ChainOverviewRecord,
+        "SELECT department_id, current_stage, started_date, decided_date, friction_rating
+         FROM legislative_chains
+         WHERE department_id = $1",
+        department_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct DocOverviewRecord {
+    pub department_id: Option<Uuid>,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub submitted_date: Option<NaiveDate>,
+    pub answered_date: Option<NaiveDate>,
+    pub source_url: String,
+    pub chain_slug: Option<String>,
+}
+
+pub async fn list_all_docs_for_kpi(db: &SqlitePool) -> sqlx::Result<Vec<DocOverviewRecord>> {
+    sqlx::query_as!(
+        DocOverviewRecord,
+        r#"SELECT d.department_id, d.doc_type, d.canonical_code, d.title,
+                  d.published_date, d.submitted_date, d.answered_date, d.source_url,
+                  (SELECT c.slug FROM chain_documents cd
+                   JOIN legislative_chains c ON c.id = cd.chain_id
+                   WHERE cd.document_id = d.id
+                   LIMIT 1) AS "chain_slug: String"
+           FROM documents d
+           ORDER BY d.published_date DESC, d.id DESC"#
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_department_docs_for_kpi(
+    db: &SqlitePool,
+    department_id: Uuid,
+) -> sqlx::Result<Vec<DocOverviewRecord>> {
+    sqlx::query_as!(
+        DocOverviewRecord,
+        r#"SELECT d.department_id, d.doc_type, d.canonical_code, d.title,
+                  d.published_date, d.submitted_date, d.answered_date, d.source_url,
+                  (SELECT c.slug FROM chain_documents cd
+                   JOIN legislative_chains c ON c.id = cd.chain_id
+                   WHERE cd.document_id = d.id
+                   LIMIT 1) AS "chain_slug: String"
+           FROM documents d
+           WHERE d.department_id = $1
+           ORDER BY d.published_date DESC, d.id DESC"#,
+        department_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct PersonQuestionRecord {
+    pub doc_type: DocumentDocType,
+    pub published_date: NaiveDate,
+    pub submitted_date: Option<NaiveDate>,
+    pub answered_date: Option<NaiveDate>,
+}
+
+pub async fn list_person_questions_for_sla(
+    db: &SqlitePool,
+    person_id: Uuid,
+) -> sqlx::Result<Vec<PersonQuestionRecord>> {
+    sqlx::query_as!(
+        PersonQuestionRecord,
+        "SELECT doc_type, published_date, submitted_date, answered_date
+         FROM documents
+         WHERE addressed_person_id = $1
+           AND doc_type IN ('fr', 'ip')",
+        person_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn get_latest_successful_sync(db: &SqlitePool) -> sqlx::Result<Option<SyncRun>> {
+    sqlx::query_as!(
+        SyncRun,
+        "SELECT id, mode, trigger, status, started_at, finished_at,
+                departments_upserted, people_upserted, tenures_upserted,
+                agencies_upserted, documents_inserted, documents_updated,
+                chains_upserted, enrichments_created, enrichment_errors,
+                source_summary, error_message
+         FROM sync_runs
+         WHERE status IN ('succeeded', 'partial')
+         ORDER BY started_at DESC, id DESC
+         LIMIT 1"
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn get_person_by_slug(db: &SqlitePool, slug: &str) -> sqlx::Result<Option<Person>> {
+    sqlx::query_as!(
+        Person,
+        "SELECT id, external_id, intressent_id, slug, full_name, first_name, last_name,
+                party, portrait_url, source_url, created_at, updated_at
+         FROM people
+         WHERE slug = $1",
+        slug,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub struct PersonTenureRecord {
+    pub id: Uuid,
+    pub department_id: Uuid,
+    pub department_code: String,
+    pub department_name: String,
+    pub role_title: String,
+    pub role_kind: TenureRoleKind,
+    pub valid_from: NaiveDate,
+    pub valid_to: Option<NaiveDate>,
+    pub is_current: bool,
+}
+
+pub async fn list_person_tenures(
+    db: &SqlitePool,
+    person_id: Uuid,
+) -> sqlx::Result<Vec<PersonTenureRecord>> {
+    sqlx::query_as!(
+        PersonTenureRecord,
+        "SELECT t.id, t.department_id, d.code AS department_code, d.name AS department_name,
+                t.role_title, t.role_kind, t.valid_from, t.valid_to, t.is_current
+         FROM tenures t
+         JOIN departments d ON d.id = t.department_id
+         WHERE t.person_id = $1
+         ORDER BY t.is_current DESC, t.valid_from DESC, t.id DESC",
+        person_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct DepartmentChainListRecord {
+    pub id: Uuid,
+    pub slug: String,
+    pub title: String,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub friction_rating: Option<LegislativeChainFrictionRating>,
+    pub document_count: i64,
+    pub primary_code: Option<String>,
+    pub ai_headline: Option<String>,
+}
+
+pub async fn list_department_pipeline_chains(
+    db: &SqlitePool,
+    department_id: Uuid,
+    limit: i64,
+) -> sqlx::Result<Vec<DepartmentChainListRecord>> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        DepartmentChainListRecord,
+        r#"SELECT c.id, c.slug, c.title, c.current_stage, c.started_date, c.latest_date,
+                  c.decided_date, c.friction_rating,
+                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS "document_count!: i64",
+                  (SELECT d.canonical_code FROM chain_documents cd
+                   JOIN documents d ON d.id = cd.document_id
+                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL
+                   ORDER BY d.published_date DESC, d.id DESC
+                   LIMIT 1) AS "primary_code: String",
+                  (SELECT e.headline FROM chain_documents cd
+                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $2
+                   WHERE cd.chain_id = c.id
+                   ORDER BY e.created_at DESC
+                   LIMIT 1) AS "ai_headline: String"
+           FROM legislative_chains c
+           WHERE c.department_id = $1
+           ORDER BY c.latest_date DESC, c.id DESC
+           LIMIT $3"#,
+        department_id,
+        pv,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct ChangelogRow {
+    pub document_id: Uuid,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub status_text: Option<String>,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
+    pub outcome: Option<DocumentOutcome>,
+    pub chain_slug: Option<String>,
+    pub enrich_prompt_version: Option<String>,
+    pub enrich_model: Option<String>,
+    pub enrich_headline: Option<String>,
+    pub enrich_summary: Option<String>,
+    pub enrich_impacts_json: Option<serde_json::Value>,
+    pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
+    pub enrich_friction_rationale: Option<String>,
+}
+
+pub async fn list_department_changelog(
+    db: &SqlitePool,
+    department_id: Uuid,
+    limit: i64,
+) -> sqlx::Result<Vec<ChangelogRow>> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        ChangelogRow,
+        r#"SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,
+                  d.published_date, d.status_text, d.source_system, d.source_url, d.outcome,
+                  (SELECT c.slug FROM chain_documents cd
+                   JOIN legislative_chains c ON c.id = cd.chain_id
+                   WHERE cd.document_id = d.id
+                   LIMIT 1) AS "chain_slug: String",
+                  e.prompt_version AS "enrich_prompt_version: String",
+                  e.model AS "enrich_model: String",
+                  e.headline AS "enrich_headline: String",
+                  e.summary AS "enrich_summary: String",
+                  e.impacts_json AS "enrich_impacts_json: serde_json::Value",
+                  e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
+                  e.friction_rationale AS "enrich_friction_rationale: String"
+           FROM documents d
+           LEFT JOIN document_enrichments e
+             ON e.document_id = d.id AND e.prompt_version = $2
+           WHERE d.department_id = $1
+           ORDER BY d.published_date DESC, d.id DESC
+           LIMIT $3"#,
+        department_id,
+        pv,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct CaseHeaderRow {
+    pub id: Uuid,
+    pub chain_key: String,
+    pub slug: String,
+    pub title: String,
+    pub department_id: Option<Uuid>,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub friction_rating: Option<LegislativeChainFrictionRating>,
+}
+
+pub async fn get_case_by_slug(db: &SqlitePool, slug: &str) -> sqlx::Result<Option<CaseHeaderRow>> {
+    sqlx::query_as!(
+        CaseHeaderRow,
+        "SELECT id, chain_key, slug, title, department_id, current_stage,
+                started_date, latest_date, decided_date, friction_rating
+         FROM legislative_chains
+         WHERE slug = $1",
+        slug,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub struct CaseTimelineRow {
+    pub document_id: Uuid,
+    pub external_id: String,
+    pub doc_type: DocumentDocType,
+    pub stage: ChainDocumentStage,
+    pub link_source: ChainDocumentLinkSource,
+    pub matched_citation: Option<String>,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub committee_code: Option<String>,
+    pub status_text: Option<String>,
+    pub outcome: Option<DocumentOutcome>,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
+    pub summary_excerpt: Option<String>,
+    pub enrich_prompt_version: Option<String>,
+    pub enrich_model: Option<String>,
+    pub enrich_headline: Option<String>,
+    pub enrich_summary: Option<String>,
+    pub enrich_impacts_json: Option<serde_json::Value>,
+    pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
+    pub enrich_friction_rationale: Option<String>,
+}
+
+pub async fn list_case_timeline(
+    db: &SqlitePool,
+    chain_id: Uuid,
+) -> sqlx::Result<Vec<CaseTimelineRow>> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        CaseTimelineRow,
+        r#"SELECT d.id AS document_id, d.external_id, d.doc_type,
+                  cd.stage, cd.link_source, cd.matched_citation,
+                  d.canonical_code, d.title, d.published_date, d.decided_date,
+                  d.committee_code, d.status_text, d.outcome, d.source_system,
+                  d.source_url, d.summary_excerpt,
+                  e.prompt_version AS "enrich_prompt_version: String",
+                  e.model AS "enrich_model: String",
+                  e.headline AS "enrich_headline: String",
+                  e.summary AS "enrich_summary: String",
+                  e.impacts_json AS "enrich_impacts_json: serde_json::Value",
+                  e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
+                  e.friction_rationale AS "enrich_friction_rationale: String"
+           FROM chain_documents cd
+           JOIN documents d ON d.id = cd.document_id
+           LEFT JOIN document_enrichments e
+             ON e.document_id = d.id AND e.prompt_version = $2
+           WHERE cd.chain_id = $1
+           ORDER BY
+             CASE cd.stage
+               WHEN 'dir' THEN 0
+               WHEN 'sou' THEN 1
+               WHEN 'remiss' THEN 2
+               WHEN 'lagradsremiss' THEN 3
+               WHEN 'prop' THEN 4
+               WHEN 'bet' THEN 5
+               WHEN 'sfs' THEN 6
+               ELSE 7
+             END ASC,
+             d.published_date ASC,
+             d.id ASC"#,
+        chain_id,
+        pv,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct StatusCountsRow {
+    pub departments: i64,
+    pub active_ministers: i64,
+    pub active_state_secretaries: i64,
+    pub agencies: i64,
+    pub documents: i64,
+    pub chains: i64,
+    pub enrichments: i64,
+    pub enrichable_documents: i64,
+    pub riksdagen_docs: i64,
+    pub g0v_docs: i64,
+}
+
+pub async fn fetch_status_counts(db: &SqlitePool) -> sqlx::Result<StatusCountsRow> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        StatusCountsRow,
+        r#"SELECT
+             (SELECT count(*) FROM departments WHERE is_active = true) AS "departments!: i64",
+             (SELECT count(*) FROM tenures WHERE is_current = true AND role_kind IN ('prime_minister', 'minister')) AS "active_ministers!: i64",
+             (SELECT count(*) FROM tenures WHERE is_current = true AND role_kind = 'state_secretary') AS "active_state_secretaries!: i64",
+             (SELECT count(*) FROM agencies) AS "agencies!: i64",
+             (SELECT count(*) FROM documents) AS "documents!: i64",
+             (SELECT count(*) FROM legislative_chains) AS "chains!: i64",
+             (SELECT count(*) FROM document_enrichments WHERE prompt_version = $1) AS "enrichments!: i64",
+             (SELECT count(*) FROM documents WHERE doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')) AS "enrichable_documents!: i64",
+             (SELECT count(*) FROM documents WHERE source_system = 'riksdagen') AS "riksdagen_docs!: i64",
+             (SELECT count(*) FROM documents WHERE source_system IN ('g0v', 'regeringen')) AS "g0v_docs!: i64""#,
+        pv,
+    )
+    .fetch_one(db)
+    .await
+}

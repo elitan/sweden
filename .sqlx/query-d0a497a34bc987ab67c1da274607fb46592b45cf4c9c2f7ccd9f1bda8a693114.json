@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE documents\n         SET department_id = $2,\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d0a497a34bc987ab67c1da274607fb46592b45cf4c9c2f7ccd9f1bda8a693114"
+}

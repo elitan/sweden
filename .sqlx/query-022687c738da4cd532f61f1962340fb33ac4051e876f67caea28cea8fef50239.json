@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO people (id, external_id, intressent_id, slug, full_name, first_name, last_name, party, portrait_url, source_url)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n         ON CONFLICT(external_id) DO UPDATE SET\n             intressent_id = COALESCE(excluded.intressent_id, people.intressent_id),\n             full_name = excluded.full_name,\n             first_name = excluded.first_name,\n             last_name = excluded.last_name,\n             party = COALESCE(excluded.party, people.party),\n             portrait_url = COALESCE(excluded.portrait_url, people.portrait_url),\n             source_url = COALESCE(excluded.source_url, people.source_url),\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "022687c738da4cd532f61f1962340fb33ac4051e876f67caea28cea8fef50239"
+}

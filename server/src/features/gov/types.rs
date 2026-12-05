@@ -1,0 +1,413 @@
+//! Typed API contracts for all government KPI, org chart, scorecard, case, and status views.
+
+pub use crate::db::{
+    Agency, ChainDocumentLinkSource, ChainDocumentStage, Department, DocumentDocType,
+    DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
+    LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person, SyncRun, SyncRunMode,
+    SyncRunStatus, SyncRunTrigger, TenureRoleKind,
+};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use uuid::Uuid;
+
+/// Unified neutral friction rating across documents, chains, and AI enrichments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FrictionLevel {
+    Approved,
+    Remarks,
+    Rejected,
+    Neutral,
+}
+
+impl From<LegislativeChainFrictionRating> for FrictionLevel {
+    fn from(v: LegislativeChainFrictionRating) -> Self {
+        match v {
+            LegislativeChainFrictionRating::Approved => Self::Approved,
+            LegislativeChainFrictionRating::Remarks => Self::Remarks,
+            LegislativeChainFrictionRating::Rejected => Self::Rejected,
+            LegislativeChainFrictionRating::Neutral => Self::Neutral,
+        }
+    }
+}
+
+impl From<DocumentEnrichmentFrictionRating> for FrictionLevel {
+    fn from(v: DocumentEnrichmentFrictionRating) -> Self {
+        match v {
+            DocumentEnrichmentFrictionRating::Approved => Self::Approved,
+            DocumentEnrichmentFrictionRating::Remarks => Self::Remarks,
+            DocumentEnrichmentFrictionRating::Rejected => Self::Rejected,
+            DocumentEnrichmentFrictionRating::Neutral => Self::Neutral,
+        }
+    }
+}
+
+impl From<DocumentOutcome> for FrictionLevel {
+    fn from(v: DocumentOutcome) -> Self {
+        match v {
+            DocumentOutcome::Approved => Self::Approved,
+            DocumentOutcome::Remarks => Self::Remarks,
+            DocumentOutcome::Rejected => Self::Rejected,
+            DocumentOutcome::Neutral => Self::Neutral,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineCounts {
+    pub dir: i64,
+    pub sou: i64,
+    pub remiss: i64,
+    pub lagradsremiss: i64,
+    pub prop: i64,
+    pub bet: i64,
+    pub sfs: i64,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CycleTimeMetrics {
+    /// Median calendar days from first pipeline document to decision (`bet` / `sfs`).
+    /// `None` when fewer than `min_sample_size` completed multi-day chains exist.
+    pub median_days: Option<f64>,
+    pub sample_size: i64,
+    pub min_sample_size: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerSlaMetrics {
+    pub total_questions: i64,
+    pub answered_count: i64,
+    pub unanswered_count: i64,
+    /// Mean calendar days between submission and answer across answered questions/interpellations.
+    pub avg_response_days: Option<f64>,
+    /// Share (0–100) of answered questions/interpellations answered within 14 calendar days.
+    pub within_14_days_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FrictionCounts {
+    pub approved: i64,
+    pub remarks: i64,
+    pub rejected: i64,
+    pub neutral: i64,
+    pub total_rated: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeeklyActivityPoint {
+    pub week_start: NaiveDate,
+    pub label: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MinisterBadge {
+    pub id: Uuid,
+    pub slug: String,
+    pub full_name: String,
+    pub role_title: String,
+    pub role_kind: TenureRoleKind,
+    pub party: Option<String>,
+    pub portrait_url: Option<String>,
+    pub valid_from: NaiveDate,
+    pub valid_to: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LatestEventSummary {
+    pub title: String,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub published_date: NaiveDate,
+    pub chain_slug: Option<String>,
+    pub source_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentKpiBundle {
+    pub pipeline: PipelineCounts,
+    pub cycle_time: CycleTimeMetrics,
+    pub answer_sla: AnswerSlaMetrics,
+    pub friction: FrictionCounts,
+    pub sparkline: Vec<WeeklyActivityPoint>,
+    pub document_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentOverviewRow {
+    pub id: Uuid,
+    pub code: String,
+    pub slug: String,
+    pub name: String,
+    pub is_prime_ministers_office: bool,
+    pub ministers: Vec<MinisterBadge>,
+    pub agency_count: i64,
+    pub state_secretary_count: i64,
+    pub kpis: DepartmentKpiBundle,
+    pub latest_event: Option<LatestEventSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewSummary {
+    pub active_departments: i64,
+    pub active_ministers: i64,
+    pub active_state_secretaries: i64,
+    pub total_agencies: i64,
+    pub total_chains: i64,
+    pub total_documents: i64,
+    pub overall_cycle_time: CycleTimeMetrics,
+    pub overall_answer_sla: AnswerSlaMetrics,
+    pub overall_friction: FrictionCounts,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewOutput {
+    pub summary: OverviewSummary,
+    pub latest_successful_sync: Option<SyncRun>,
+    pub departments: Vec<DepartmentOverviewRow>,
+    pub parties: Vec<String>,
+}
+
+// --- Org Chart ---
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PoliticalStaffMember {
+    pub id: Uuid,
+    pub full_name: String,
+    pub role_title: String,
+    pub party: Option<String>,
+    pub reports_to_name: Option<String>,
+    pub valid_from: NaiveDate,
+    pub source_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgAgencyItem {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub org_number: Option<String>,
+    pub category: String,
+    pub source_name: String,
+    pub source_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgDepartmentNode {
+    pub id: Uuid,
+    pub code: String,
+    pub slug: String,
+    pub name: String,
+    pub is_prime_ministers_office: bool,
+    pub source_url: Option<String>,
+    pub ministers: Vec<MinisterBadge>,
+    pub political_staff: Vec<PoliticalStaffMember>,
+    pub agencies: Vec<OrgAgencyItem>,
+    pub kpis: DepartmentKpiBundle,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgChartOutput {
+    pub prime_minister: Option<MinisterBadge>,
+    pub prime_ministers_office: Option<OrgDepartmentNode>,
+    pub departments: Vec<OrgDepartmentNode>,
+    pub parties: Vec<String>,
+    pub constitutional_notice: String,
+    pub latest_sync_at: Option<DateTime<Utc>>,
+}
+
+// --- Minister Scorecard ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MinisterDetailInput {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TenureHistoryItem {
+    pub id: Uuid,
+    pub department_code: String,
+    pub department_name: String,
+    pub role_title: String,
+    pub role_kind: TenureRoleKind,
+    pub valid_from: NaiveDate,
+    pub valid_to: Option<NaiveDate>,
+    pub is_current: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EnrichmentSummary {
+    pub prompt_version: String,
+    pub model: String,
+    pub headline: String,
+    pub summary: String,
+    pub impacts: Vec<String>,
+    pub friction_rating: Option<FrictionLevel>,
+    pub friction_rationale: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineChainItem {
+    pub id: Uuid,
+    pub slug: String,
+    pub title: String,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub document_count: i64,
+    pub friction_rating: Option<FrictionLevel>,
+    pub primary_code: Option<String>,
+    pub ai_headline: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangelogEntry {
+    pub document_id: Uuid,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub status_text: Option<String>,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
+    pub chain_slug: Option<String>,
+    pub enrichment: Option<EnrichmentSummary>,
+    pub outcome: Option<FrictionLevel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MinisterDetailOutput {
+    pub person: Person,
+    pub current_tenure: Option<TenureHistoryItem>,
+    pub tenure_history: Vec<TenureHistoryItem>,
+    pub department: Option<Department>,
+    pub department_ministers: Vec<MinisterBadge>,
+    pub political_staff: Vec<PoliticalStaffMember>,
+    pub agency_count: i64,
+    pub department_kpis: DepartmentKpiBundle,
+    pub personal_answer_sla: AnswerSlaMetrics,
+    pub active_chains: Vec<PipelineChainItem>,
+    pub changelog: Vec<ChangelogEntry>,
+}
+
+// --- Case Detail (/arende/[slug]) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseDetailInput {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseTimelineDocument {
+    pub document_id: Uuid,
+    pub external_id: String,
+    pub doc_type: DocumentDocType,
+    pub stage: ChainDocumentStage,
+    pub link_source: ChainDocumentLinkSource,
+    pub matched_citation: Option<String>,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub committee_code: Option<String>,
+    pub status_text: Option<String>,
+    pub outcome: Option<FrictionLevel>,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
+    pub summary_excerpt: Option<String>,
+    pub enrichment: Option<EnrichmentSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseDetailOutput {
+    pub id: Uuid,
+    pub slug: String,
+    pub chain_key: String,
+    pub title: String,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub cycle_time_days: Option<i64>,
+    pub friction_rating: Option<FrictionLevel>,
+    pub department: Option<Department>,
+    pub department_ministers: Vec<MinisterBadge>,
+    pub lead_enrichment: Option<EnrichmentSummary>,
+    pub timeline: Vec<CaseTimelineDocument>,
+}
+
+// --- Status Page (/status) ---
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DataSourceCard {
+    pub id: String,
+    pub tier: String,
+    pub name: String,
+    pub url: String,
+    pub status: String,
+    pub description: String,
+    pub record_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemCounts {
+    pub departments: i64,
+    pub active_ministers: i64,
+    pub active_state_secretaries: i64,
+    pub agencies: i64,
+    pub documents: i64,
+    pub chains: i64,
+    pub enrichments: i64,
+    pub enrichable_documents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MethodologyNote {
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusOutput {
+    pub latest_run: Option<SyncRun>,
+    pub recent_runs: Vec<SyncRun>,
+    pub counts: SystemCounts,
+    pub data_sources: Vec<DataSourceCard>,
+    pub opper_configured: bool,
+    pub prompt_version: String,
+    pub cron_schedule: String,
+    pub methodology: Vec<MethodologyNote>,
+}

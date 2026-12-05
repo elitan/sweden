@@ -4,46 +4,429 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Values of `notes.priority`.
+/// Values of `chain_documents.stage`.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
 )]
-pub enum NotePriority {
-    #[serde(rename = "low")]
-    #[sqlx(rename = "low")]
-    Low,
+pub enum ChainDocumentStage {
     #[default]
-    #[serde(rename = "normal")]
-    #[sqlx(rename = "normal")]
-    Normal,
-    #[serde(rename = "high")]
-    #[sqlx(rename = "high")]
-    High,
+    #[serde(rename = "dir")]
+    #[sqlx(rename = "dir")]
+    Dir,
+    #[serde(rename = "sou")]
+    #[sqlx(rename = "sou")]
+    Sou,
+    #[serde(rename = "remiss")]
+    #[sqlx(rename = "remiss")]
+    Remiss,
+    #[serde(rename = "lagradsremiss")]
+    #[sqlx(rename = "lagradsremiss")]
+    Lagradsremiss,
+    #[serde(rename = "prop")]
+    #[sqlx(rename = "prop")]
+    Prop,
+    #[serde(rename = "bet")]
+    #[sqlx(rename = "bet")]
+    Bet,
+    #[serde(rename = "sfs")]
+    #[sqlx(rename = "sfs")]
+    Sfs,
 }
 
-/// Daily statistics, written by the notes.daily_digest cron job.
+/// Values of `chain_documents.link_source`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum ChainDocumentLinkSource {
+    #[default]
+    #[serde(rename = "riksdagen_ref")]
+    #[sqlx(rename = "riksdagen_ref")]
+    RiksdagenRef,
+    #[serde(rename = "g0v_chain")]
+    #[sqlx(rename = "g0v_chain")]
+    G0vChain,
+    #[serde(rename = "regex_citation")]
+    #[sqlx(rename = "regex_citation")]
+    RegexCitation,
+    #[serde(rename = "anchor")]
+    #[sqlx(rename = "anchor")]
+    Anchor,
+}
+
+/// Values of `document_enrichments.friction_rating`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum DocumentEnrichmentFrictionRating {
+    #[default]
+    #[serde(rename = "approved")]
+    #[sqlx(rename = "approved")]
+    Approved,
+    #[serde(rename = "remarks")]
+    #[sqlx(rename = "remarks")]
+    Remarks,
+    #[serde(rename = "rejected")]
+    #[sqlx(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "neutral")]
+    #[sqlx(rename = "neutral")]
+    Neutral,
+}
+
+/// Values of `documents.doc_type`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum DocumentDocType {
+    #[default]
+    #[serde(rename = "dir")]
+    #[sqlx(rename = "dir")]
+    Dir,
+    #[serde(rename = "sou")]
+    #[sqlx(rename = "sou")]
+    Sou,
+    #[serde(rename = "ds")]
+    #[sqlx(rename = "ds")]
+    Ds,
+    #[serde(rename = "remiss")]
+    #[sqlx(rename = "remiss")]
+    Remiss,
+    #[serde(rename = "lagradsremiss")]
+    #[sqlx(rename = "lagradsremiss")]
+    Lagradsremiss,
+    #[serde(rename = "prop")]
+    #[sqlx(rename = "prop")]
+    Prop,
+    #[serde(rename = "bet")]
+    #[sqlx(rename = "bet")]
+    Bet,
+    #[serde(rename = "sfs")]
+    #[sqlx(rename = "sfs")]
+    Sfs,
+    #[serde(rename = "ip")]
+    #[sqlx(rename = "ip")]
+    Ip,
+    #[serde(rename = "fr")]
+    #[sqlx(rename = "fr")]
+    Fr,
+}
+
+/// Values of `documents.outcome`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum DocumentOutcome {
+    #[default]
+    #[serde(rename = "approved")]
+    #[sqlx(rename = "approved")]
+    Approved,
+    #[serde(rename = "remarks")]
+    #[sqlx(rename = "remarks")]
+    Remarks,
+    #[serde(rename = "rejected")]
+    #[sqlx(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "neutral")]
+    #[sqlx(rename = "neutral")]
+    Neutral,
+}
+
+/// Values of `documents.source_system`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum DocumentSourceSystem {
+    #[default]
+    #[serde(rename = "riksdagen")]
+    #[sqlx(rename = "riksdagen")]
+    Riksdagen,
+    #[serde(rename = "g0v")]
+    #[sqlx(rename = "g0v")]
+    G0v,
+    #[serde(rename = "regeringen")]
+    #[sqlx(rename = "regeringen")]
+    Regeringen,
+}
+
+/// Values of `legislative_chains.current_stage`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum LegislativeChainCurrentStage {
+    #[default]
+    #[serde(rename = "dir")]
+    #[sqlx(rename = "dir")]
+    Dir,
+    #[serde(rename = "sou")]
+    #[sqlx(rename = "sou")]
+    Sou,
+    #[serde(rename = "remiss")]
+    #[sqlx(rename = "remiss")]
+    Remiss,
+    #[serde(rename = "lagradsremiss")]
+    #[sqlx(rename = "lagradsremiss")]
+    Lagradsremiss,
+    #[serde(rename = "prop")]
+    #[sqlx(rename = "prop")]
+    Prop,
+    #[serde(rename = "bet")]
+    #[sqlx(rename = "bet")]
+    Bet,
+    #[serde(rename = "sfs")]
+    #[sqlx(rename = "sfs")]
+    Sfs,
+}
+
+/// Values of `legislative_chains.friction_rating`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum LegislativeChainFrictionRating {
+    #[default]
+    #[serde(rename = "approved")]
+    #[sqlx(rename = "approved")]
+    Approved,
+    #[serde(rename = "remarks")]
+    #[sqlx(rename = "remarks")]
+    Remarks,
+    #[serde(rename = "rejected")]
+    #[sqlx(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "neutral")]
+    #[sqlx(rename = "neutral")]
+    Neutral,
+}
+
+/// Values of `sync_runs.mode`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum SyncRunMode {
+    #[default]
+    #[serde(rename = "sample")]
+    #[sqlx(rename = "sample")]
+    Sample,
+    #[serde(rename = "full")]
+    #[sqlx(rename = "full")]
+    Full,
+}
+
+/// Values of `sync_runs.trigger`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum SyncRunTrigger {
+    #[default]
+    #[serde(rename = "cli")]
+    #[sqlx(rename = "cli")]
+    Cli,
+    #[serde(rename = "cron")]
+    #[sqlx(rename = "cron")]
+    Cron,
+    #[serde(rename = "rpc")]
+    #[sqlx(rename = "rpc")]
+    Rpc,
+}
+
+/// Values of `sync_runs.status`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum SyncRunStatus {
+    #[default]
+    #[serde(rename = "running")]
+    #[sqlx(rename = "running")]
+    Running,
+    #[serde(rename = "succeeded")]
+    #[sqlx(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "partial")]
+    #[sqlx(rename = "partial")]
+    Partial,
+    #[serde(rename = "failed")]
+    #[sqlx(rename = "failed")]
+    Failed,
+}
+
+/// Values of `tenures.role_kind`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum TenureRoleKind {
+    #[default]
+    #[serde(rename = "prime_minister")]
+    #[sqlx(rename = "prime_minister")]
+    PrimeMinister,
+    #[serde(rename = "minister")]
+    #[sqlx(rename = "minister")]
+    Minister,
+    #[serde(rename = "state_secretary")]
+    #[sqlx(rename = "state_secretary")]
+    StateSecretary,
+}
+
+/// Independent central government agency governed collectively by the Government.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct NoteDigest {
-    pub day: chrono::NaiveDate,
-    pub total: i64,
-    pub done: i64,
-    pub words: i64,
+pub struct Agency {
+    pub id: uuid::Uuid,
+    pub department_id: uuid::Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub org_number: Option<String>,
+    pub category: String,
+    pub source_name: String,
+    pub source_url: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Association linking a document into a legislative chain stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainDocument {
+    pub id: uuid::Uuid,
+    pub chain_id: uuid::Uuid,
+    pub document_id: uuid::Uuid,
+    pub stage: ChainDocumentStage,
+    pub link_source: ChainDocumentLinkSource,
+    pub matched_citation: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// A note written by a user.
+/// Swedish government ministry or Prime Minister's Office.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct Note {
+pub struct Department {
     pub id: uuid::Uuid,
+    pub code: String,
+    pub slug: String,
+    pub name: String,
+    pub is_prime_ministers_office: bool,
+    pub is_active: bool,
+    pub source_url: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Structured AI summary and friction classification versioned by prompt_version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentEnrichment {
+    pub id: uuid::Uuid,
+    pub document_id: uuid::Uuid,
+    pub prompt_version: String,
+    pub model: String,
+    pub headline: String,
+    pub summary: String,
+    pub impacts_json: serde_json::Value,
+    pub friction_rating: Option<DocumentEnrichmentFrictionRating>,
+    pub friction_rationale: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Parliamentary or governmental source document bound to department and date.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Document {
+    pub id: uuid::Uuid,
+    pub external_id: String,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub parliament_session: Option<String>,
+    pub designation: Option<String>,
     pub title: String,
-    pub body: String,
-    pub done: bool,
-    /// How important the note is. Sorted high to low in lists.
-    pub priority: NotePriority,
-    /// Computed in the background after create/update; null until then.
-    pub word_count: Option<i64>,
+    pub department_id: Option<uuid::Uuid>,
+    pub addressed_person_id: Option<uuid::Uuid>,
+    pub committee_code: Option<String>,
+    pub published_date: chrono::NaiveDate,
+    pub submitted_date: Option<chrono::NaiveDate>,
+    pub answered_date: Option<chrono::NaiveDate>,
+    pub decided_date: Option<chrono::NaiveDate>,
+    pub status_text: Option<String>,
+    pub outcome: Option<DocumentOutcome>,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
+    pub summary_excerpt: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Linked legislative process from directive/inquiry to decision/law.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LegislativeChain {
+    pub id: uuid::Uuid,
+    pub chain_key: String,
+    pub slug: String,
+    pub title: String,
+    pub department_id: Option<uuid::Uuid>,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub started_date: chrono::NaiveDate,
+    pub latest_date: chrono::NaiveDate,
+    pub decided_date: Option<chrono::NaiveDate>,
+    pub friction_rating: Option<LegislativeChainFrictionRating>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Cabinet minister, Prime Minister, or political state secretary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub id: uuid::Uuid,
+    pub external_id: String,
+    pub intressent_id: Option<String>,
+    pub slug: String,
+    pub full_name: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub party: Option<String>,
+    pub portrait_url: Option<String>,
+    pub source_url: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Audit log of automated and manual synchronization executions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRun {
+    pub id: uuid::Uuid,
+    pub mode: SyncRunMode,
+    pub trigger: SyncRunTrigger,
+    pub status: SyncRunStatus,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub finished_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub departments_upserted: i64,
+    pub people_upserted: i64,
+    pub tenures_upserted: i64,
+    pub agencies_upserted: i64,
+    pub documents_inserted: i64,
+    pub documents_updated: i64,
+    pub chains_upserted: i64,
+    pub enrichments_created: i64,
+    pub enrichment_errors: i64,
+    pub source_summary: serde_json::Value,
+    pub error_message: Option<String>,
+}
+
+/// Time-bounded appointment in a government department.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Tenure {
+    pub id: uuid::Uuid,
+    pub person_id: uuid::Uuid,
+    pub department_id: uuid::Uuid,
+    pub reports_to_person_id: Option<uuid::Uuid>,
+    pub role_title: String,
+    pub role_kind: TenureRoleKind,
+    pub valid_from: chrono::NaiveDate,
+    pub valid_to: Option<chrono::NaiveDate>,
+    pub is_current: bool,
+    pub source_system: String,
+    pub source_url: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }

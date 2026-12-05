@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO document_enrichments (\n             id, document_id, prompt_version, model, headline, summary,\n             impacts_json, friction_rating, friction_rationale\n         )\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT(document_id, prompt_version) DO UPDATE SET\n             model = excluded.model,\n             headline = excluded.headline,\n             summary = excluded.summary,\n             impacts_json = excluded.impacts_json,\n             friction_rating = excluded.friction_rating,\n             friction_rationale = excluded.friction_rationale\n         RETURNING id, document_id, prompt_version, model, headline, summary,\n                   impacts_json, friction_rating, friction_rationale, created_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "document_id",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "name": "prompt_version",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "prompt_version"
+          }
+        }
+      },
+      {
+        "name": "model",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "headline",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "headline"
+          }
+        }
+      },
+      {
+        "name": "summary",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "name": "impacts_json",
+        "ordinal": 6,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "impacts_json"
+          }
+        }
+      },
+      {
+        "name": "friction_rating",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "friction_rating"
+          }
+        }
+      },
+      {
+        "name": "friction_rationale",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "friction_rationale"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 9,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "80b153822107d498332d78a5ce6b02ce7e961680c1a6d4262629d4f8958fc417"
+}

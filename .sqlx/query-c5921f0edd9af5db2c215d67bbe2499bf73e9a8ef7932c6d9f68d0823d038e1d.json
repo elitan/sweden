@@ -1,0 +1,218 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sync_runs\n         SET status = $2,\n             finished_at = strftime('%Y-%m-%dT%H:%M:%f+00:00'),\n             departments_upserted = $3,\n             people_upserted = $4,\n             tenures_upserted = $5,\n             agencies_upserted = $6,\n             documents_inserted = $7,\n             documents_updated = $8,\n             chains_upserted = $9,\n             enrichments_created = $10,\n             enrichment_errors = $11,\n             source_summary = $12,\n             error_message = $13\n         WHERE id = $1\n         RETURNING id, mode, trigger, status, started_at, finished_at,\n                   departments_upserted, people_upserted, tenures_upserted,\n                   agencies_upserted, documents_inserted, documents_updated,\n                   chains_upserted, enrichments_created, enrichment_errors,\n                   source_summary, error_message",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "mode",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "name": "trigger",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "trigger"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "started_at",
+        "ordinal": 4,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 5,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "name": "departments_upserted",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "departments_upserted"
+          }
+        }
+      },
+      {
+        "name": "people_upserted",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "people_upserted"
+          }
+        }
+      },
+      {
+        "name": "tenures_upserted",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "tenures_upserted"
+          }
+        }
+      },
+      {
+        "name": "agencies_upserted",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "agencies_upserted"
+          }
+        }
+      },
+      {
+        "name": "documents_inserted",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "documents_inserted"
+          }
+        }
+      },
+      {
+        "name": "documents_updated",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "documents_updated"
+          }
+        }
+      },
+      {
+        "name": "chains_upserted",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "chains_upserted"
+          }
+        }
+      },
+      {
+        "name": "enrichments_created",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "enrichments_created"
+          }
+        }
+      },
+      {
+        "name": "enrichment_errors",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "enrichment_errors"
+          }
+        }
+      },
+      {
+        "name": "source_summary",
+        "ordinal": 15,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "source_summary"
+          }
+        }
+      },
+      {
+        "name": "error_message",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sync_runs",
+            "name": "error_message"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c5921f0edd9af5db2c215d67bbe2499bf73e9a8ef7932c6d9f68d0823d038e1d"
+}

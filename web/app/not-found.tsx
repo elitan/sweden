@@ -1,16 +1,22 @@
-// Unknown URLs, notFound(), and NOT_FOUND errors from the API.
 export default function NotFound() {
   return (
-    <div className="flex flex-col items-center gap-3 py-16 text-center">
-      <title>Not found · northstack</title>
-      <h2 className="text-lg font-semibold">Not found</h2>
-      <p className="text-sm text-muted-foreground">The page or item you're looking for doesn't exist.</p>
-      <a
-        href="/"
-        className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs hover:bg-accent hover:text-accent-foreground"
-      >
-        Back to notes
-      </a>
+    <div className="mx-auto max-w-lg rounded-lg border border-border bg-card p-6">
+      <p className="font-mono-nums text-xs text-muted-foreground">404</p>
+      <h1 className="mt-1 text-base font-semibold text-foreground">Sidan hittades inte</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Resursen du sökte finns inte i den synkroniserade databasen eller har en annan adress.
+      </p>
+      <div className="mt-4 flex items-center gap-4 text-xs">
+        <a href="/" className="font-medium text-sky-400 hover:underline">
+          Översikt →
+        </a>
+        <a href="/org" className="text-muted-foreground hover:text-foreground">
+          Org Chart
+        </a>
+        <a href="/status" className="text-muted-foreground hover:text-foreground">
+          Driftstatus
+        </a>
+      </div>
     </div>
   );
 }

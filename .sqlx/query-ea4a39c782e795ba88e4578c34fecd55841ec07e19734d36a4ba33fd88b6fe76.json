@@ -1,0 +1,158 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.person_id, p.slug, p.full_name, p.party, p.portrait_url,\n                t.department_id, t.reports_to_person_id, t.role_title, t.role_kind,\n                t.valid_from, t.valid_to, t.source_url\n         FROM tenures t\n         JOIN people p ON p.id = t.person_id\n         WHERE t.is_current = true\n         ORDER BY\n           CASE t.role_kind\n             WHEN 'prime_minister' THEN 0\n             WHEN 'minister' THEN 1\n             ELSE 2\n           END ASC,\n           p.last_name ASC,\n           p.first_name ASC,\n           t.id ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "person_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "person_id"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "full_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "full_name"
+          }
+        }
+      },
+      {
+        "name": "party",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "party"
+          }
+        }
+      },
+      {
+        "name": "portrait_url",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "portrait_url"
+          }
+        }
+      },
+      {
+        "name": "department_id",
+        "ordinal": 5,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "reports_to_person_id",
+        "ordinal": 6,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "reports_to_person_id"
+          }
+        }
+      },
+      {
+        "name": "role_title",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "role_title"
+          }
+        }
+      },
+      {
+        "name": "role_kind",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "role_kind"
+          }
+        }
+      },
+      {
+        "name": "valid_from",
+        "ordinal": 9,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "name": "valid_to",
+        "ordinal": 10,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "valid_to"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "source_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ea4a39c782e795ba88e4578c34fecd55841ec07e19734d36a4ba33fd88b6fe76"
+}

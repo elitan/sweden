@@ -9,6 +9,11 @@ publish = false
 name = "app"
 path = "src/main.rs"
 
+# Standalone CLI runner for on-demand and scheduled data synchronization.
+[[bin]]
+name = "sync"
+path = "src/bin/sync.rs"
+
 [dependencies]
 northstack.workspace = true
 anyhow = "1"
@@ -20,7 +25,10 @@ ts-rs = { version = "12", features = ["chrono-impl", "uuid-impl", "serde-json-im
 tokio = { version = "1", features = ["full"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+regex = "1"
 rust-embed = "8"
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]

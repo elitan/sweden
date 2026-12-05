@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT department_id, current_stage, started_date, decided_date, friction_rating\n         FROM legislative_chains",
+  "describe": {
+    "columns": [
+      {
+        "name": "department_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "current_stage",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "current_stage"
+          }
+        }
+      },
+      {
+        "name": "started_date",
+        "ordinal": 2,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "started_date"
+          }
+        }
+      },
+      {
+        "name": "decided_date",
+        "ordinal": 3,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "decided_date"
+          }
+        }
+      },
+      {
+        "name": "friction_rating",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "friction_rating"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "751a348d540094c702d1fe136d1ece0911c951ed7caad5bfd839299351170cb2"
+}

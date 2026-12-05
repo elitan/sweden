@@ -1,0 +1,33 @@
+# Decisions & Trade-offs
+
+This document records pragmatic technical adaptations made during v1 implementation, why they were chosen, and how they can be upgraded in v2.
+
+## 1. Framework & Database (`elitan/northstack` 0.4.0 + SQLite WAL)
+- **What happened:** Inspected `elitan/northstack` (`v0.4.0`) and confirmed it is a single-binary Rust (`axum` + compile-time-checked `sqlx`) + React 19 + Tailwind CSS v4 + shadcn/ui + SQLite (WAL) framework with code-generated end-to-end types (`just check` / `just verify`).
+- **Choice:** Scaffolded the project directly from `northstack 0.4.0` using SQLite (`DATABASE_URL=sqlite:data/dev.db`), keeping all northstack conventions (`features/<name>/`, compile-time `sqlx` macros, `api.*` RPC client, built-in `Jobs`/`Cron`, and a standalone `sync` CLI binary).
+- **v2 upgrade:** Enable northstack's built-in scheduled SQLite backups (`VACUUM INTO` to S3/R2) or Litestream replication directly in production.
+
+## 2. Opper.ai REST API Integration (Direct `reqwest` HTTP over `/v3/compat/chat/completions`)
+- **What happened:** The backend is Rust (`northstack`), inspecting `https://api.opper.ai/openapi.json` confirmed Opper.ai exposes `POST https://api.opper.ai/v3/compat/chat/completions` with strict `response_format: { type: "json_schema", json_schema: { strict: true, ... } }`, and `OPPER_API_KEY` was not configured in the local build environment.
+- **Choice:** Implemented a direct Rust `reqwest` client behind an injectable `EnrichmentClient` trait with strict JSON Schema enforcement, exponential backoff retries, and per-document error isolation. When `OPPER_API_KEY` is unset, sync gracefully records `"status": "skipped"` without failing; unit and integration tests inject a counting mock client proving 0 duplicate Opper calls on re-runs and batch survival on single-document errors.
+- **v2 upgrade:** Set `OPPER_API_KEY` in production to immediately activate live Swedish summaries and friction rationales, and optionally add Opper span tracing (`/v3/spans`).
+
+## 3. Tier 1 Minister Identity & Budget Bill Department Attribution
+- **What happened:** Live inspection of `data.riksdagen.se/personlista/?utformat=json&rdlstatus=samtliga` showed newly appointed ministers without prior parliamentary seats (e.g., Emma Ytterell) can have an empty `intressent_id` while `sourceid` is always populated. Additionally, sub-parts of `Budgetpropositionen` (`Prop. 2026/27:1` `HE031d*`) omit the `organ` field on Riksdagen.
+- **Choice:** Keyed `people.external_id` on `sourceid` (with `intressent_id` stored as an optional indexed lookup), mapped `Budgetpropositionen` / `Ålderspensionssystemet` propositions with empty `organ` to `Fi` (Finansdepartementet), and resolved missing departments on `fr`/`ip` via temporal `tenures` lookup on `published_date`.
+- **v2 upgrade:** Cross-match name + active department tenure when Riksdagen retroactively assigns `intressent_id` to new ministers.
+
+## 4. Tier 2 Sources (`g0v.se` JSON + `regeringen.se` Political Staff)
+- **What happened:** `regeringen.se/rattsliga-dokument/remiss/` and `/rss/` returned 404, whereas `g0v.se` exposes clean JSON feeds (`kommittedirektiv`, `statens-offentliga-utredningar`, `remisser`, `lagradsremiss`, `api/codes.json`, `api/chains.json`, `pressmeddelanden.json`). State secretary appointments are published cleanly on `regeringen.se` press releases (23 active state secretaries parsed live from the 2026-12-04 announcement).
+- **Choice:** Built a defensive Tier 2 adapter consuming `g0v.se` JSON feeds plus an HTML parser for the latest state secretary appointment announcement on `regeringen.se`, deduplicating `SOU`/`Dir.` against Tier 1 while inheriting g0v department codes and summaries. Any Tier 2 failure degrades cleanly to `status = 'partial'` without blocking Tier 1.
+- **v2 upgrade:** Add direct parsing of individual `regeringen.se/sveriges-regering/<dept>/` staff pages and Lagrådet PDF opinion extraction.
+
+## 5. Tier 3 Agencies (Versioned Source-Attributed Baseline behind `AgencyAdapter`)
+- **What happened:** Probing `myndighetsregistret.scb.se` showed stateful ASP.NET MVC partials and broken `/Myndighet/Download` / `PrepareDownload` endpoints (HTTP 500/404), and Statskontoret's legacy URL returned 404.
+- **Choice:** Implemented an `AgencyAdapter` trait backed by an embedded, versioned, source-attributed JSON file (`server/data/agencies.json`, 106 central agencies across all 10 line ministries, citing SCB Myndighetsregistret & `regeringen.se/myndigheter-med-flera/`).
+- **v2 upgrade:** Swap `SeedAgencyAdapter` for a live open-data implementation of `AgencyAdapter` when a stable machine-readable SCB/Statskontoret JSON/CSV endpoint is available.
+
+## 6. Cycle Time Minimum Sample Threshold (Honest Empty States)
+- **What happened:** In `SYNC_MODE=sample`, several ministries have 0–1 completed multi-stage legislative chains (`decided_date > started_date`) while others (e.g. `Ju`, `S`, `Fi`, `U`) have 2–10.
+- **Choice:** Set `MIN_CYCLE_TIME_SAMPLES = 2` in `server/src/features/gov/kpi.rs`; departments below the threshold return `median_days: null` and render `"Otillräckligt underlag"` with exact `n=` count instead of misleading or mocked numbers.
+- **v2 upgrade:** Running `SYNC_MODE=full` populates broader multi-year history across all ministries, raising sample coverage automatically.

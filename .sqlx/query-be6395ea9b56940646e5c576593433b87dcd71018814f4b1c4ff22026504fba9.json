@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO agencies (id, department_id, slug, name, short_name, org_number, category, source_name, source_url)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT(slug) DO UPDATE SET\n             department_id = excluded.department_id,\n             name = excluded.name,\n             short_name = excluded.short_name,\n             org_number = excluded.org_number,\n             category = excluded.category,\n             source_name = excluded.source_name,\n             source_url = excluded.source_url,\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "agencies",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "be6395ea9b56940646e5c576593433b87dcd71018814f4b1c4ff22026504fba9"
+}

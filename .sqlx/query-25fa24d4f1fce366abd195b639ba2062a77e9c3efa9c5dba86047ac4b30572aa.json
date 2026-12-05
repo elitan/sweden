@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id, t.department_id, d.code AS department_code, d.name AS department_name,\n                t.role_title, t.role_kind, t.valid_from, t.valid_to, t.is_current\n         FROM tenures t\n         JOIN departments d ON d.id = t.department_id\n         WHERE t.person_id = $1\n         ORDER BY t.is_current DESC, t.valid_from DESC, t.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "department_id",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "department_code",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "name": "department_name",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "role_title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "role_title"
+          }
+        }
+      },
+      {
+        "name": "role_kind",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "role_kind"
+          }
+        }
+      },
+      {
+        "name": "valid_from",
+        "ordinal": 6,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "name": "valid_to",
+        "ordinal": 7,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "valid_to"
+          }
+        }
+      },
+      {
+        "name": "is_current",
+        "ordinal": 8,
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tenures",
+            "name": "is_current"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "25fa24d4f1fce366abd195b639ba2062a77e9c3efa9c5dba86047ac4b30572aa"
+}

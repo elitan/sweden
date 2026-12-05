@@ -1,0 +1,84 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n             (SELECT count(*) FROM departments WHERE is_active = true) AS \"departments!: i64\",\n             (SELECT count(*) FROM tenures WHERE is_current = true AND role_kind IN ('prime_minister', 'minister')) AS \"active_ministers!: i64\",\n             (SELECT count(*) FROM tenures WHERE is_current = true AND role_kind = 'state_secretary') AS \"active_state_secretaries!: i64\",\n             (SELECT count(*) FROM agencies) AS \"agencies!: i64\",\n             (SELECT count(*) FROM documents) AS \"documents!: i64\",\n             (SELECT count(*) FROM legislative_chains) AS \"chains!: i64\",\n             (SELECT count(*) FROM document_enrichments WHERE prompt_version = $1) AS \"enrichments!: i64\",\n             (SELECT count(*) FROM documents WHERE doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')) AS \"enrichable_documents!: i64\",\n             (SELECT count(*) FROM documents WHERE source_system = 'riksdagen') AS \"riksdagen_docs!: i64\",\n             (SELECT count(*) FROM documents WHERE source_system IN ('g0v', 'regeringen')) AS \"g0v_docs!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "departments!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "active_ministers!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "active_state_secretaries!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "agencies!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "documents!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "chains!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "enrichments!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "enrichable_documents!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "riksdagen_docs!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "g0v_docs!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "82ca94e0278a0c26468a68d1398ddd2a98831072ccb5e484540afc5668d76b31"
+}

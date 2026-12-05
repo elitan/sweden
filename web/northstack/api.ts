@@ -3,12 +3,15 @@ import { mutation, query } from "./react";
 
 /** Every procedure, nested by name: `api.notes.list`, `api.notes.create`, ... */
 export const api = {
-  notes: {
-    create: mutation("notes.create"),
-    delete: mutation("notes.delete"),
-    get: query("notes.get"),
-    list: query("notes.list"),
-    stats: query("notes.stats"),
-    update: mutation("notes.update"),
+  gov: {
+    caseDetail: query("gov.caseDetail"),
+    ministerDetail: query("gov.ministerDetail"),
+    orgChart: query("gov.orgChart"),
+    overview: query("gov.overview"),
+    status: query("gov.status"),
+  },
+  sync: {
+    listRuns: query("sync.listRuns"),
+    trigger: mutation("sync.trigger"),
   },
 } as const;

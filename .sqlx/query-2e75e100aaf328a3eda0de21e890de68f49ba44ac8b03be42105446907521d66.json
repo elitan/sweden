@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO legislative_chains (\n             id, chain_key, slug, title, department_id, current_stage,\n             started_date, latest_date, decided_date, friction_rating\n         )\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n         ON CONFLICT(chain_key) DO UPDATE SET\n             title = excluded.title,\n             department_id = COALESCE(excluded.department_id, legislative_chains.department_id),\n             current_stage = excluded.current_stage,\n             started_date = excluded.started_date,\n             latest_date = excluded.latest_date,\n             decided_date = COALESCE(excluded.decided_date, legislative_chains.decided_date),\n             friction_rating = COALESCE(excluded.friction_rating, legislative_chains.friction_rating),\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2e75e100aaf328a3eda0de21e890de68f49ba44ac8b03be42105446907521d66"
+}

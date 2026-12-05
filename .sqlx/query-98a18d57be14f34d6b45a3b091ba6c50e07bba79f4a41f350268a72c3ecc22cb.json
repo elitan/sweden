@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, chain_key, slug, title, department_id, current_stage,\n                started_date, latest_date, decided_date, friction_rating\n         FROM legislative_chains\n         WHERE slug = $1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "chain_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "chain_key"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "department_id",
+        "ordinal": 4,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "department_id"
+          }
+        }
+      },
+      {
+        "name": "current_stage",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "current_stage"
+          }
+        }
+      },
+      {
+        "name": "started_date",
+        "ordinal": 6,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "started_date"
+          }
+        }
+      },
+      {
+        "name": "latest_date",
+        "ordinal": 7,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "latest_date"
+          }
+        }
+      },
+      {
+        "name": "decided_date",
+        "ordinal": 8,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "decided_date"
+          }
+        }
+      },
+      {
+        "name": "friction_rating",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "friction_rating"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "98a18d57be14f34d6b45a3b091ba6c50e07bba79f4a41f350268a72c3ecc22cb"
+}

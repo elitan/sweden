@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE legislative_chains\n         SET friction_rating = COALESCE(friction_rating, $2),\n             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')\n         WHERE id IN (SELECT chain_id FROM chain_documents WHERE document_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f8a372e0195e16a774a4291eb165895931e6fd0116d8d919f52cf324505d1721"
+}
