@@ -1,5 +1,4 @@
 // "/status": operational health for the curious and for maintainers – sync runs, sources, summaries.
-import { RefreshCw } from "lucide-react";
 import { api, type SyncRunStatus } from "northstack";
 import { cn } from "@/lib/utils";
 import { aiBatchStatusLabel, formatTimestampSv, syncStatusLabel } from "../components/labels";
@@ -32,8 +31,6 @@ function duration(start: string, end: string | null): string {
 
 export default function StatusPage() {
   const data = api.gov.status.useQuery(null);
-  const triggerSync = api.sync.trigger.useMutation();
-  const pollBatches = api.sync.pollBatches.useMutation();
   const { latestRun, recentRuns, aiBatches, counts, dataSources, cronSchedule, promptVersion } = data;
 
   return (
@@ -86,26 +83,6 @@ export default function StatusPage() {
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Senaste hämtningar</h2>
             <p className="mt-1 text-sm text-muted-foreground">Schema: {cronSchedule}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={triggerSync.isPending}
-              onClick={() => triggerSync.mutate({ mode: "sample" })}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-medium hover:border-foreground/30 disabled:opacity-50"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", triggerSync.isPending && "animate-spin")} />
-              Hämta nu
-            </button>
-            <button
-              type="button"
-              disabled={pollBatches.isPending}
-              onClick={() => pollBatches.mutate(null)}
-              className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:border-foreground/30 disabled:opacity-50"
-            >
-              Kolla sammanfattningar
-            </button>
-            {(triggerSync.data?.enqueued || pollBatches.data?.enqueued) && <span className="text-sm text-emerald-700">Köat.</span>}
           </div>
         </div>
         <div className="mt-5 overflow-x-auto">

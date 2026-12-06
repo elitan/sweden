@@ -76,12 +76,12 @@ build:
 
 # Enqueue a data sync job on the running dev server (`just sync` or `just sync full`).
 sync mode="sample":
-    curl -fsS -X POST http://localhost:3000/rpc/sync.trigger -H 'Content-Type: application/json' -d '{"mode":"{{mode}}"}'
+    curl -fsS -X POST http://localhost:3000/rpc/sync.trigger -H 'Content-Type: application/json' -H "Authorization: Bearer ${SYNC_ADMIN_TOKEN:-}" -d '{"mode":"{{mode}}"}'
     @echo ""
 
 # Enqueue an Opper.ai /v3/batches poll job on the running dev server.
 poll-batches:
-    curl -fsS -X POST http://localhost:3000/rpc/sync.pollBatches -H 'Content-Type: application/json' -d 'null'
+    curl -fsS -X POST http://localhost:3000/rpc/sync.pollBatches -H 'Content-Type: application/json' -H "Authorization: Bearer ${SYNC_ADMIN_TOKEN:-}" -d 'null'
     @echo ""
 
 # Format Rust code.
