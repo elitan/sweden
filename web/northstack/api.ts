@@ -5,6 +5,7 @@ import { mutation, query } from "./react";
 export const api = {
   gov: {
     caseDetail: query("gov.caseDetail"),
+    cases: query("gov.cases"),
     ministerDetail: query("gov.ministerDetail"),
     orgChart: query("gov.orgChart"),
     overview: query("gov.overview"),

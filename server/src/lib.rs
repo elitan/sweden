@@ -28,7 +28,5 @@ pub fn build() -> App<AppState> {
         .jobs(features::sync::jobs())
         .cron(features::sync::cron())
         .rpc(features::gov::rpc())
-        .jobs(features::gov::jobs())
-        .cron(features::gov::cron())
     // northstack:features (new features are registered above this line)
 }

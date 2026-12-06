@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id, d.title, d.doc_type, d.canonical_code, d.published_date, d.source_url,\n                  dept.code AS \"department_code: String\",\n                  dept.name AS \"department_name: String\",\n                  (SELECT c.slug FROM chain_documents cd\n                   JOIN legislative_chains c ON c.id = cd.chain_id\n                   WHERE cd.document_id = d.id\n                   LIMIT 1) AS \"chain_slug: String\",\n                  (SELECT e.headline FROM document_enrichments e\n                   WHERE e.document_id = d.id\n                   ORDER BY (e.prompt_version = $1) DESC, e.created_at DESC\n                   LIMIT 1) AS \"headline: String\"\n           FROM documents d\n           LEFT JOIN departments dept ON dept.id = d.department_id\n           WHERE d.doc_type NOT IN ('fr', 'ip')\n           ORDER BY d.published_date DESC, d.id DESC\n           LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "published_date",
+        "ordinal": 4,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_date"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "name": "department_code: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "name": "department_name: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "chain_slug: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "headline: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "headline"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "52a25781a15ab62678459b4084dd7c472ddc9721a3aabcf7fab28663edbfdd8e"
+}

@@ -194,6 +194,26 @@ pub struct FeaturedCaseItem {
     pub ai_headline: Option<String>,
     pub ai_summary: Option<String>,
     pub ai_impacts: Vec<String>,
+    /// The department's lead minister (departementschef), for faces next to each case.
+    pub lead_minister: Option<MinisterBadge>,
+}
+
+/// One published government/Riksdag document in the "Senaste händelserna" feed on `/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EventItem {
+    pub document_id: Uuid,
+    pub title: String,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub published_date: NaiveDate,
+    pub chain_slug: Option<String>,
+    pub source_url: String,
+    pub department_code: Option<String>,
+    pub department_name: Option<String>,
+    /// Plain-Swedish summary headline when the document has been summarized.
+    pub headline: Option<String>,
+    pub lead_minister: Option<MinisterBadge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -203,7 +223,25 @@ pub struct OverviewOutput {
     pub latest_successful_sync: Option<SyncRun>,
     pub departments: Vec<DepartmentOverviewRow>,
     pub featured_cases: Vec<FeaturedCaseItem>,
+    pub latest_events: Vec<EventItem>,
     pub parties: Vec<String>,
+}
+
+// --- Lagförslag (/lagforslag) ---
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentRef {
+    pub code: String,
+    pub slug: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CasesOutput {
+    pub cases: Vec<FeaturedCaseItem>,
+    pub departments: Vec<DepartmentRef>,
 }
 
 // --- Org Chart ---
@@ -290,6 +328,20 @@ pub struct EnrichmentSummary {
     pub impacts: Vec<String>,
     pub friction_rating: Option<FrictionLevel>,
     pub friction_rationale: Option<String>,
+    /// Plain explainer (problem, proposal, effect, example, affected); present from prompt v2.
+    pub explainer: Option<PlainExplainer>,
+}
+
+/// "Förklarat enkelt" – the same five answers for every summarized document.
+/// Stored snake_case in `document_enrichments.explainer_json`, served camelCase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PlainExplainer {
+    pub problem: String,
+    pub proposal: String,
+    pub expected_effect: String,
+    pub example: String,
+    pub affected: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

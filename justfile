@@ -74,9 +74,15 @@ build:
     cd web && bun run build
     cargo build --release -p server
 
-# Run data sync + chain linking + AI enrichment (SYNC_MODE=sample|full, default sample).
-sync *args:
-    cargo run -p server --bin sync -- {{args}}
+# Enqueue a data sync job on the running dev server (`just sync` or `just sync full`).
+sync mode="sample":
+    curl -fsS -X POST http://localhost:3000/rpc/sync.trigger -H 'Content-Type: application/json' -d '{"mode":"{{mode}}"}'
+    @echo ""
+
+# Enqueue an Opper.ai /v3/batches poll job on the running dev server.
+poll-batches:
+    curl -fsS -X POST http://localhost:3000/rpc/sync.pollBatches -H 'Content-Type: application/json' -d 'null'
+    @echo ""
 
 # Format Rust code.
 fmt:

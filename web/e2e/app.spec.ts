@@ -6,7 +6,7 @@ test("core routes load without console or page errors", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-  for (const path of ["/", "/org", "/status"]) {
+  for (const path of ["/", "/regeringen", "/lagforslag", "/sa-blir-en-lag", "/om", "/status"]) {
     const res = await page.goto(path);
     expect(res?.status()).toBe(200);
     await expect(page.locator("main h1")).toBeVisible();

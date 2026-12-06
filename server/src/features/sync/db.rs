@@ -606,6 +606,9 @@ pub struct UnenrichedDocument {
     pub title: String,
     pub status_text: Option<String>,
     pub summary_excerpt: Option<String>,
+    pub external_id: String,
+    pub source_system: DocumentSourceSystem,
+    pub source_url: String,
 }
 
 pub async fn list_unenriched_in_top_window(
@@ -616,7 +619,8 @@ pub async fn list_unenriched_in_top_window(
     sqlx::query_as!(
         UnenrichedDocument,
         "WITH top_docs AS (
-           SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt
+           SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt,
+                  d.external_id, d.source_system, d.source_url
            FROM documents d
            WHERE d.doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')
            ORDER BY
@@ -642,7 +646,8 @@ pub async fn list_unenriched_in_top_window(
              d.id DESC
            LIMIT $2
          )
-         SELECT t.id, t.doc_type, t.canonical_code, t.title, t.status_text, t.summary_excerpt
+         SELECT t.id, t.doc_type, t.canonical_code, t.title, t.status_text, t.summary_excerpt,
+                t.external_id, t.source_system, t.source_url
          FROM top_docs t
          LEFT JOIN document_enrichments e
            ON e.document_id = t.id AND e.prompt_version = $1
@@ -669,7 +674,8 @@ pub async fn list_unenriched_documents(
 ) -> sqlx::Result<Vec<UnenrichedDocument>> {
     sqlx::query_as!(
         UnenrichedDocument,
-        "SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt
+        "SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt,
+                  d.external_id, d.source_system, d.source_url
          FROM documents d
          LEFT JOIN document_enrichments e
            ON e.document_id = d.id AND e.prompt_version = $1
@@ -863,21 +869,23 @@ pub async fn upsert_document_enrichment<'e>(
     impacts_json: &serde_json::Value,
     friction_rating: Option<DocumentEnrichmentFrictionRating>,
     friction_rationale: Option<&str>,
+    explainer_json: Option<&serde_json::Value>,
 ) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO document_enrichments (
              id, document_id, prompt_version, model, headline, summary,
-             impacts_json, friction_rating, friction_rationale
+             impacts_json, friction_rating, friction_rationale, explainer_json
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT(document_id, prompt_version) DO UPDATE SET
              model = excluded.model,
              headline = excluded.headline,
              summary = excluded.summary,
              impacts_json = excluded.impacts_json,
              friction_rating = excluded.friction_rating,
-             friction_rationale = excluded.friction_rationale",
+             friction_rationale = excluded.friction_rationale,
+             explainer_json = excluded.explainer_json",
         id,
         document_id,
         prompt_version,
@@ -887,6 +895,7 @@ pub async fn upsert_document_enrichment<'e>(
         impacts_json,
         friction_rating,
         friction_rationale,
+        explainer_json,
     )
     .execute(db)
     .await?;

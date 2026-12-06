@@ -1,9 +1,7 @@
+// Plain-Swedish labels, formatters and the 7 legislative steps shared by every page.
 import type {
   AiBatchStatus,
-  ChainDocumentLinkSource,
-  ChainDocumentStage,
   DocumentDocType,
-  DocumentSourceSystem,
   FrictionLevel,
   LegislativeChainCurrentStage,
   SyncRunStatus,
@@ -11,120 +9,305 @@ import type {
 
 export type StageKey = LegislativeChainCurrentStage;
 
-export const STAGE_ORDER: StageKey[] = [
-  "dir",
-  "sou",
-  "remiss",
-  "lagradsremiss",
-  "prop",
-  "bet",
-  "sfs",
-];
+export const STAGE_ORDER: StageKey[] = ["dir", "sou", "remiss", "lagradsremiss", "prop", "bet", "sfs"];
 
 export const STAGE_META: Record<
   StageKey,
   {
     step: number;
-    short: string;
-    plainTitle: string;
-    plainHint: string;
-    label: string;
-    barColor: string;
-    badgeClass: string;
+    /** One or two words, used on dots and chips. */
+    title: string;
+    /** "Just nu: …" sentence for a case sitting in this step. */
+    now: string;
+    /** Short line under the title. */
+    hint: string;
+    /** Official document name, for journalists. */
+    official: string;
+    /** Who acts in this step. */
+    who: string;
+    /** Two-sentence explanation for /sa-blir-en-lag. */
+    explain: string;
   }
 > = {
   dir: {
     step: 1,
-    short: "Dir",
-    plainTitle: "Uppdrag",
-    plainHint: "Regeringen startar en utredning",
-    label: "Kommittédirektiv",
-    barColor: "bg-slate-400",
-    badgeClass: "border-slate-500/30 bg-slate-500/15 text-slate-300",
+    title: "Uppdrag",
+    now: "Utredning har fått sitt uppdrag",
+    hint: "Regeringen ger någon i uppdrag att utreda en fråga",
+    official: "Kommittédirektiv (Dir.)",
+    who: "Regeringen",
+    explain:
+      "Allt börjar med en fråga regeringen vill lösa. I ett direktiv beskriver regeringen vad som ska utredas, av vem och när förslaget ska vara klart.",
   },
   sou: {
     step: 2,
-    short: "SOU/Ds",
-    plainTitle: "Utredning",
-    plainHint: "Experter lämnar ett förslag",
-    label: "Utredning (SOU/Ds)",
-    barColor: "bg-indigo-400",
-    badgeClass: "border-indigo-500/30 bg-indigo-500/15 text-indigo-300",
+    title: "Utredning",
+    now: "Utredningen har lämnat sitt förslag",
+    hint: "Experter tar fram ett förslag",
+    official: "Statens offentliga utredningar (SOU) eller departementspromemoria (Ds)",
+    who: "Utredare och experter",
+    explain:
+      "En utredare, ofta med experter och politiker från flera partier, analyserar frågan och skriver ett förslag. Resultatet publiceras som en SOU eller Ds.",
   },
   remiss: {
     step: 3,
-    short: "Remiss",
-    plainTitle: "Remiss",
-    plainHint: "Myndigheter & kommuner tycker till",
-    label: "Remiss",
-    barColor: "bg-violet-400",
-    badgeClass: "border-violet-500/30 bg-violet-500/15 text-violet-300",
+    title: "Remiss",
+    now: "Ute på remiss – andra får tycka till",
+    hint: "Myndigheter, kommuner och organisationer tycker till",
+    official: "Remiss",
+    who: "Myndigheter, kommuner, organisationer, allmänheten",
+    explain:
+      "Förslaget skickas till de som berörs. Vem som helst får lämna synpunkter. Det gör att problem upptäcks innan förslaget blir lag.",
   },
   lagradsremiss: {
     step: 4,
-    short: "Lagråd",
-    plainTitle: "Granskning",
-    plainHint: "Domare i Lagrådet prövar lagtexten",
-    label: "Lagrådsremiss",
-    barColor: "bg-amber-400",
-    badgeClass: "border-amber-500/30 bg-amber-500/15 text-amber-300",
+    title: "Lagrådet",
+    now: "Granskas av Lagrådet",
+    hint: "Domare granskar att lagtexten håller",
+    official: "Lagrådsremiss",
+    who: "Lagrådet (domare från de högsta domstolarna)",
+    explain:
+      "Innan viktiga lagar lämnas till riksdagen granskar Lagrådet texten: är den tydlig, rättssäker och förenlig med grundlagen?",
   },
   prop: {
     step: 5,
-    short: "Prop",
-    plainTitle: "Lagförslag",
-    plainHint: "Regeringen lämnar förslag till riksdagen",
-    label: "Proposition",
-    barColor: "bg-sky-400",
-    badgeClass: "border-sky-500/30 bg-sky-500/15 text-sky-300",
+    title: "Proposition",
+    now: "Lämnad till riksdagen",
+    hint: "Regeringen lämnar sitt förslag till riksdagen",
+    official: "Proposition (Prop.)",
+    who: "Regeringen",
+    explain:
+      "Regeringen väger in synpunkterna och lämnar sitt slutliga förslag, en proposition, till riksdagen. Regeringen kan föreslå – men inte besluta om lagar.",
   },
   bet: {
     step: 6,
-    short: "Bet",
-    plainTitle: "Beslut",
-    plainHint: "Utskott bereder & riksdagen röstar",
-    label: "Betänkande",
-    barColor: "bg-emerald-400",
-    badgeClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
+    title: "Riksdagen",
+    now: "Riksdagen har röstat",
+    hint: "Ett utskott förbereder och riksdagen röstar",
+    official: "Utskottsbetänkande (Bet.)",
+    who: "Riksdagen",
+    explain:
+      "Ett av riksdagens utskott granskar förslaget och skriver ett betänkande. Sedan debatterar och röstar alla 349 ledamöter i kammaren.",
   },
   sfs: {
     step: 7,
-    short: "SFS",
-    plainTitle: "Ny lag",
-    plainHint: "Lag eller förordning träder i kraft",
-    label: "Lag / Förordning (SFS)",
-    barColor: "bg-teal-300",
-    badgeClass: "border-teal-500/30 bg-teal-500/15 text-teal-200",
+    title: "Ny lag",
+    now: "Klar – lagen är beslutad",
+    hint: "Lagen publiceras och börjar gälla",
+    official: "Svensk författningssamling (SFS)",
+    who: "Regeringen utfärdar",
+    explain:
+      "När riksdagen sagt ja utfärdar regeringen lagen. Den publiceras i Svensk författningssamling och börjar gälla från ett bestämt datum.",
   },
 };
 
-/** Plain-Swedish everyday scope description for every Swedish ministry. */
+/** What normally happens after a proposal reaches this step. Plain, hedged ("oftast"). */
+export const STAGE_NEXT: Record<StageKey, string> = {
+  dir: "Utredningen arbetar med frågan. När den är klar lämnar den ett förslag, ett betänkande. Det tar oftast ett till två år.",
+  sou: "Nästa steg är oftast en remiss. Då får myndigheter, kommuner, organisationer och privatpersoner säga vad de tycker om förslaget, vanligtvis under ungefär tre månader.",
+  remiss:
+    "När remissvaren har kommit in bestämmer regeringen om förslaget ska bli lag. I så fall granskas lagtexten oftast av Lagrådet innan den lämnas till riksdagen.",
+  lagradsremiss: "När Lagrådet har sagt sitt lämnar regeringen oftast ett färdigt lagförslag, en proposition, till riksdagen inom några veckor.",
+  prop: "Ett utskott i riksdagen granskar förslaget och skriver ett betänkande. Sedan röstar riksdagen, oftast inom två till fyra månader.",
+  bet: "Om riksdagen sa ja utfärdar regeringen lagen. Den publiceras i Svensk författningssamling och börjar gälla från ett bestämt datum.",
+  sfs: "Klart. Lagen gäller från det datum som står i författningen.",
+};
+
+/** A plain sentence for what a document means, used in the step-by-step timeline. */
+export function documentSentence(docType: DocumentDocType): string {
+  switch (docType) {
+    case "dir":
+      return "Regeringen gav i uppdrag att utreda frågan";
+    case "sou":
+      return "Utredningen lämnade sitt förslag";
+    case "ds":
+      return "Departementet presenterade ett förslag i en promemoria";
+    case "remiss":
+      return "Förslaget skickades ut på remiss";
+    case "lagradsremiss":
+      return "Regeringen bad Lagrådet granska lagtexten";
+    case "prop":
+      return "Regeringen lämnade sitt lagförslag till riksdagen";
+    case "bet":
+      return "Riksdagens utskott granskade förslaget";
+    case "sfs":
+      return "Lagen publicerades i Svensk författningssamling";
+    case "ip":
+      return "En riksdagsledamot ställde en interpellation";
+    case "fr":
+      return "En riksdagsledamot ställde en skriftlig fråga";
+  }
+}
+
+/** Whole days between two "YYYY-MM-DD" dates (or until today). */
+export function daysBetween(fromIso: string, toIso?: string | null): number {
+  const from = parseDay(fromIso);
+  const to = toIso ? parseDay(toIso) : new Date();
+  if (!toIso) to.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((to.getTime() - from.getTime()) / 86_400_000));
+}
+
+/** "1 dag", "45 dagar", "ca 5 månader", "ca 1,5 år". */
+export function durationSv(days: number): string {
+  if (days === 1) return "1 dag";
+  if (days < 60) return `${days} dagar`;
+  if (days < 548) return `ca ${Math.round(days / 30.4)} månader`;
+  return `ca ${formatNumberSv(days / 365, 1)} år`;
+}
+
+export function stageIndex(stage: StageKey): number {
+  return STAGE_ORDER.indexOf(stage);
+}
+
+export function isDecided(stage: StageKey): boolean {
+  return stage === "bet" || stage === "sfs";
+}
+
+/** What happened, as a short verb phrase for the news feed. */
+export function eventVerb(docType: DocumentDocType): string {
+  switch (docType) {
+    case "dir":
+      return "Ny utredning startad";
+    case "sou":
+    case "ds":
+      return "Utredning klar";
+    case "remiss":
+      return "Ute på remiss";
+    case "lagradsremiss":
+      return "Till Lagrådet";
+    case "prop":
+      return "Nytt lagförslag";
+    case "bet":
+      return "Riksdagen beslutar";
+    case "sfs":
+      return "Ny lag";
+    case "ip":
+      return "Interpellation";
+    case "fr":
+      return "Fråga från riksdagen";
+  }
+}
+
+export function docTypeLabel(docType: DocumentDocType): string {
+  switch (docType) {
+    case "dir":
+      return "Direktiv";
+    case "sou":
+      return "SOU";
+    case "ds":
+      return "Ds";
+    case "remiss":
+      return "Remiss";
+    case "lagradsremiss":
+      return "Lagrådsremiss";
+    case "prop":
+      return "Proposition";
+    case "bet":
+      return "Betänkande";
+    case "sfs":
+      return "SFS";
+    case "ip":
+      return "Interpellation";
+    case "fr":
+      return "Skriftlig fråga";
+  }
+}
+
+/** How a step was received, in neutral words. */
+export function outcomeLabel(level: FrictionLevel): string | null {
+  switch (level) {
+    case "approved":
+      return "Fick stöd";
+    case "remarks":
+      return "Fick synpunkter";
+    case "rejected":
+      return "Avslogs";
+    case "neutral":
+      return null;
+  }
+}
+
+/** Plain-Swedish everyday scope for every ministry. */
 export function departmentPlainScope(code: string): string {
   switch (code) {
     case "SB":
-      return "Statsministerns kansli, regeringssamordning & EU-frågor";
+      return "Leder och samordnar regeringen, EU-frågor";
     case "Ju":
-      return "Polis, domstolar, kriminalvård, lagar & migration";
+      return "Polis, domstolar, kriminalvård och migration";
     case "Fi":
-      return "Statsbudget, skatter, finansmarknad, kommuner & konsument";
+      return "Statens budget, skatter, banker och kommuner";
     case "S":
-      return "Sjukvård, äldreomsorg, socialtjänst, pension & bidrag";
+      return "Vård, äldreomsorg, socialtjänst och försäkringar";
     case "Fö":
-      return "Försvarsmakten, militärt & civilt försvar samt krisberedskap";
+      return "Försvarsmakten och samhällets krisberedskap";
     case "KN":
-      return "Energi, elnät, klimat, miljö, innovation & näringsliv";
+      return "Energi, klimat, miljö och företagande";
     case "LI":
-      return "Vägar, järnväg, bostäder, telekom, jordbruk & skog";
+      return "Vägar, järnväg, bostäder, jordbruk och skog";
     case "U":
-      return "Skola, förskola, universitet, forskning & integration";
+      return "Skola, universitet, forskning och integration";
     case "UD":
-      return "Utrikespolitik, säkerhet, utrikeshandel & bistånd";
+      return "Utrikespolitik, handel och bistånd";
     case "A":
-      return "Arbetsmarknad, arbetsmiljö, a-kassa & diskriminering";
+      return "Jobb, arbetsmiljö och a-kassa";
     case "Ku":
-      return "Kultur, medier, idrott, civilsamhälle & barnets rättigheter";
+      return "Kultur, medier, idrott och demokrati";
     default:
-      return "Statligt sakområde inom Regeringskansliet";
+      return "Ett av regeringens ansvarsområden";
+  }
+}
+
+/** "Finansdepartementet" → "Finans". Used where space is tight. */
+export function shortDepartmentName(name: string): string {
+  if (name === "Statsrådsberedningen") return "Statsministerns kansli";
+  return name.replace(/departementet$/, "").replace(/-$/, "");
+}
+
+export const PARTY_NAMES: Record<string, string> = {
+  M: "Moderaterna",
+  KD: "Kristdemokraterna",
+  L: "Liberalerna",
+  C: "Centerpartiet",
+  S: "Socialdemokraterna",
+  SD: "Sverigedemokraterna",
+  V: "Vänsterpartiet",
+  MP: "Miljöpartiet",
+};
+
+/** Official-ish party colors, used only as small dots. */
+export function partyColor(party: string | null | undefined): string {
+  switch (party?.toUpperCase()) {
+    case "M":
+      return "#1B49DD";
+    case "KD":
+      return "#005EA1";
+    case "L":
+      return "#006AB3";
+    case "C":
+      return "#009933";
+    case "S":
+      return "#E8112D";
+    case "SD":
+      return "#DDDD00";
+    case "V":
+      return "#DA291C";
+    case "MP":
+      return "#83CF39";
+    default:
+      return "#A1A1AA";
+  }
+}
+
+export function syncStatusLabel(status: SyncRunStatus): string {
+  switch (status) {
+    case "running":
+      return "Pågår";
+    case "succeeded":
+      return "Lyckades";
+    case "partial":
+      return "Delvis";
+    case "failed":
+      return "Misslyckades";
   }
 }
 
@@ -147,202 +330,44 @@ export function aiBatchStatusLabel(status: AiBatchStatus): string {
   }
 }
 
-export function aiBatchStatusClass(status: AiBatchStatus): string {
-  switch (status) {
-    case "completed":
-      return "border-emerald-500/30 bg-emerald-500/15 text-emerald-300";
-    case "submitted":
-    case "in_progress":
-    case "finalizing":
-      return "border-sky-500/30 bg-sky-500/15 text-sky-300";
-    case "expired":
-    case "cancelled":
-      return "border-amber-500/30 bg-amber-500/15 text-amber-300";
-    case "failed":
-      return "border-rose-500/30 bg-rose-500/15 text-rose-300";
-  }
-}
-
-export function stageLabel(stage: ChainDocumentStage | LegislativeChainCurrentStage): string {
-  return STAGE_META[stage].label;
-}
-
-export function docTypeLabel(docType: DocumentDocType): string {
-  switch (docType) {
-    case "dir":
-      return "Dir.";
-    case "sou":
-      return "SOU";
-    case "ds":
-      return "Ds";
-    case "remiss":
-      return "Remiss";
-    case "lagradsremiss":
-      return "Lagrådsremiss";
-    case "prop":
-      return "Prop.";
-    case "bet":
-      return "Bet.";
-    case "sfs":
-      return "SFS";
-    case "ip":
-      return "Interpellation";
-    case "fr":
-      return "Skriftlig fråga";
-  }
-}
-
-export function docTypeBadgeClass(docType: DocumentDocType): string {
-  switch (docType) {
-    case "dir":
-      return STAGE_META.dir.badgeClass;
-    case "sou":
-    case "ds":
-      return STAGE_META.sou.badgeClass;
-    case "remiss":
-      return STAGE_META.remiss.badgeClass;
-    case "lagradsremiss":
-      return STAGE_META.lagradsremiss.badgeClass;
-    case "prop":
-      return STAGE_META.prop.badgeClass;
-    case "bet":
-      return STAGE_META.bet.badgeClass;
-    case "sfs":
-      return STAGE_META.sfs.badgeClass;
-    case "ip":
-      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
-    case "fr":
-      return "border-zinc-500/30 bg-zinc-500/15 text-zinc-300";
-  }
-}
-
-export function frictionLabel(level: FrictionLevel): string {
-  switch (level) {
-    case "approved":
-      return "Tillstyrkt";
-    case "remarks":
-      return "Anmärkning";
-    case "rejected":
-      return "Avslag";
-    case "neutral":
-      return "Neutral";
-  }
-}
-
-export function frictionBadgeClass(level: FrictionLevel): string {
-  switch (level) {
-    case "approved":
-      return "border-emerald-500/30 bg-emerald-500/15 text-emerald-300";
-    case "remarks":
-      return "border-amber-500/30 bg-amber-500/15 text-amber-300";
-    case "rejected":
-      return "border-rose-500/30 bg-rose-500/15 text-rose-300";
-    case "neutral":
-      return "border-zinc-500/30 bg-zinc-500/15 text-zinc-300";
-  }
-}
-
-export function linkSourceLabel(src: ChainDocumentLinkSource): string {
-  switch (src) {
-    case "riksdagen_ref":
-      return "Riksdagens referens";
-    case "g0v_chain":
-      return "Regeringen/g0v-kedja";
-    case "regex_citation":
-      return "Beteckningslänkning";
-    case "anchor":
-      return "Huvuddokument";
-  }
-}
-
-export function sourceSystemLabel(sys: DocumentSourceSystem): string {
-  switch (sys) {
-    case "riksdagen":
-      return "data.riksdagen.se";
-    case "g0v":
-      return "g0v.se / regeringen.se";
-    case "regeringen":
-      return "regeringen.se";
-  }
-}
-
-export function syncStatusLabel(status: SyncRunStatus): string {
-  switch (status) {
-    case "running":
-      return "Körs";
-    case "succeeded":
-      return "Lyckades";
-    case "partial":
-      return "Delvis";
-    case "failed":
-      return "Misslyckades";
-  }
-}
-
-export function syncStatusClass(status: SyncRunStatus): string {
-  switch (status) {
-    case "succeeded":
-      return "border-emerald-500/30 bg-emerald-500/15 text-emerald-300";
-    case "partial":
-      return "border-amber-500/30 bg-amber-500/15 text-amber-300";
-    case "running":
-      return "border-sky-500/30 bg-sky-500/15 text-sky-300";
-    case "failed":
-      return "border-rose-500/30 bg-rose-500/15 text-rose-300";
-  }
-}
-
-export function partyDotColor(party: string | null | undefined): string {
-  switch (party?.toUpperCase()) {
-    case "M":
-      return "bg-sky-400";
-    case "KD":
-      return "bg-blue-500";
-    case "L":
-      return "bg-cyan-400";
-    case "C":
-      return "bg-emerald-400";
-    case "S":
-      return "bg-rose-500";
-    case "SD":
-      return "bg-amber-400";
-    case "V":
-      return "bg-red-600";
-    case "MP":
-      return "bg-green-500";
-    default:
-      return "bg-zinc-400";
-  }
-}
-
-export function partyBadgeClass(party: string | null | undefined): string {
-  switch (party?.toUpperCase()) {
-    case "M":
-      return "border-sky-500/30 bg-sky-500/10 text-sky-300";
-    case "KD":
-      return "border-blue-500/30 bg-blue-500/10 text-blue-300";
-    case "L":
-      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
-    case "C":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
-    case "S":
-      return "border-rose-500/30 bg-rose-500/10 text-rose-300";
-    case "SD":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-300";
-    case "V":
-      return "border-red-500/30 bg-red-500/10 text-red-300";
-    case "MP":
-      return "border-green-500/30 bg-green-500/10 text-green-300";
-    default:
-      return "border-zinc-600/40 bg-zinc-500/10 text-zinc-300";
-  }
-}
-
-export function formatNumberSv(value: number, decimals = 1): string {
+export function formatNumberSv(value: number, decimals = 0): string {
   return value.toLocaleString("sv-SE", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+}
+
+function parseDay(iso: string): Date {
+  // Dates arrive as "YYYY-MM-DD"; parse as local midnight so "idag" is correct.
+  const [y = 1970, m = 1, d = 1] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** "12 mars 2025" */
+export function formatDateSv(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return parseDay(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** "Idag", "Igår", "3 dec" or "3 dec 2024". */
+export function relativeDateSv(iso: string): string {
+  const d = parseDay(iso);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - d.getTime()) / 86_400_000);
+  if (diff === 0) return "Idag";
+  if (diff === 1) return "Igår";
+  const sameYear = d.getFullYear() === today.getFullYear();
+  return d.toLocaleDateString("sv-SE", {
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "sedan oktober 2022" */
+export function sinceSv(iso: string): string {
+  return `sedan ${parseDay(iso).toLocaleDateString("sv-SE", { month: "long", year: "numeric" })}`;
 }
 
 export function formatTimestampSv(iso: string | null | undefined): string {
@@ -350,9 +375,8 @@ export function formatTimestampSv(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString("sv-SE", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+    day: "numeric",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -365,4 +389,9 @@ export function initialsFromName(fullName: string): string {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+/** Lower-case, accent-insensitive text for client-side search. */
+export function normalizeSearch(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 }

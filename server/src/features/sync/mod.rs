@@ -4,6 +4,7 @@ pub mod adapters;
 pub mod batch;
 pub mod chain_linker;
 pub mod db;
+pub mod doc_text;
 pub mod enrichment;
 pub mod jobs;
 pub mod pipeline;

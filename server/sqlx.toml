@@ -40,6 +40,7 @@
 'impacts_json' = "serde_json::Value"
 'friction_rating' = "crate::db::DocumentEnrichmentFrictionRating"
 'created_at' = "chrono::DateTime<chrono::Utc>"
+'explainer_json' = "serde_json::Value"
 
 [macros.table-overrides.'documents']
 'id' = "uuid::Uuid"

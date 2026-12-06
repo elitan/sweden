@@ -6,6 +6,8 @@
 //! repeated syncs submit strictly 0 duplicate items.
 
 use std::collections::HashMap;
+use std::pin::Pin;
+use std::task::Poll;
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -20,8 +22,9 @@ use crate::db::{
     LegislativeChainFrictionRating,
 };
 use crate::features::sync::db::{self, UnenrichedDocument};
+use crate::features::sync::doc_text;
 use crate::features::sync::enrichment::{
-    BoxFuture, EnrichmentOutput, EnrichmentRequest, OpperClient, validate_enrichment_output,
+    self, BoxFuture, EnrichmentOutput, EnrichmentRequest, validate_enrichment_output,
 };
 
 pub const DEFAULT_OPPER_BATCHES_BASE: &str = "https://api.opper.ai/v3/batches";
@@ -30,47 +33,20 @@ pub const DEFAULT_OPPER_BATCHES_BASE: &str = "https://api.opper.ai/v3/batches";
 /// (EU data residency, ~50% batch pricing, automatic `/v1/chat/completions` + JSON schema translation).
 pub const DEFAULT_OPPER_BATCH_MODEL: &str = "vertexai-batch/claude-sonnet-5-5";
 
+/// Synchronous endpoint + model used when `OPPER_ENRICH_MODE=instant` (local development: results in
+/// seconds instead of waiting for a batch window, at standard instead of batch pricing).
+pub const DEFAULT_OPPER_CHAT_URL: &str = "https://api.opper.ai/v3/compat/chat/completions";
+pub const DEFAULT_OPPER_INSTANT_MODEL: &str = "vertexai/claude-sonnet-5-5-eu";
+
 /// Maximum output tokens declared per batch request so Opper's upfront budget reservation
 /// stays tight while leaving ample headroom for structured Swedish JSON + low reasoning effort.
-pub const BATCH_MAX_COMPLETION_TOKENS: u32 = 800;
+pub const BATCH_MAX_COMPLETION_TOKENS: u32 = 1_600;
 
-/// Active enrichment mode resolved from environment variables.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnrichmentExecutionMode {
-    /// Submit & poll async batches via Opper.ai `/v3/batches` (~50% lower cost).
-    OpperBatch,
-    /// Synchronous per-document calls (Opper `/v3/compat/chat/completions` or OpenRouter).
-    Synchronous,
-    /// Neither `OPPER_API_KEY` nor `OPENROUTER_API_KEY` is configured.
-    Disabled,
-}
-
-/// Resolve the active enrichment mode from env vars:
-/// - When `OPPER_API_KEY` is set: defaults to `OpperBatch` (~50% savings) unless `OPPER_ENRICH_MODE=sync`.
-/// - When only `OPENROUTER_API_KEY` is set: uses `Synchronous`.
-/// - Otherwise: `Disabled`.
-pub fn resolve_execution_mode() -> EnrichmentExecutionMode {
-    let has_opper = std::env::var("OPPER_API_KEY")
+/// Returns `true` when `OPPER_API_KEY` is configured for Opper.ai `/v3/batches`.
+pub fn is_configured() -> bool {
+    std::env::var("OPPER_API_KEY")
         .ok()
-        .is_some_and(|v| !v.trim().is_empty());
-    let has_openrouter = std::env::var("OPENROUTER_API_KEY")
-        .ok()
-        .is_some_and(|v| !v.trim().is_empty());
-
-    let explicit = std::env::var("OPPER_ENRICH_MODE")
-        .ok()
-        .map(|s| s.trim().to_lowercase());
-
-    if has_opper {
-        match explicit.as_deref() {
-            Some("sync") => EnrichmentExecutionMode::Synchronous,
-            _ => EnrichmentExecutionMode::OpperBatch,
-        }
-    } else if has_openrouter {
-        EnrichmentExecutionMode::Synchronous
-    } else {
-        EnrichmentExecutionMode::Disabled
-    }
+        .is_some_and(|v| !v.trim().is_empty())
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +84,19 @@ pub struct BatchResultsChunk {
 pub trait BatchEnrichmentClient: Send + Sync {
     fn provider_name(&self) -> &str;
     fn model_name(&self) -> &str;
+    /// Whether to download each document's body text before submitting (off for test mocks).
+    fn reads_full_text(&self) -> bool {
+        false
+    }
+
+    /// Instant mode: enrich the items right away (synchronously) instead of submitting a batch.
+    /// `None` means "use the batch API".
+    fn complete_now<'a>(
+        &'a self,
+        _items: &'a [BatchSubmissionItem],
+    ) -> Option<BoxFuture<'a, Vec<BatchResultEntry>>> {
+        None
+    }
 
     fn create_batch<'a>(
         &'a self,
@@ -134,6 +123,8 @@ pub struct OpperBatchClient {
     base_url: String,
     model: String,
     callback_url: Option<String>,
+    /// `Some(model)` when `OPPER_ENRICH_MODE=instant`.
+    instant_model: Option<String>,
 }
 
 impl OpperBatchClient {
@@ -144,7 +135,6 @@ impl OpperBatchClient {
             .filter(|s| !s.is_empty())?;
         let model = std::env::var("OPPER_BATCH_MODEL")
             .ok()
-            .or_else(|| std::env::var("OPPER_MODEL").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| DEFAULT_OPPER_BATCH_MODEL.to_string());
@@ -158,8 +148,18 @@ impl OpperBatchClient {
             .map(|s| s.trim().to_string())
             .filter(|s| s.starts_with("https://"));
 
+        let instant = std::env::var("OPPER_ENRICH_MODE")
+            .is_ok_and(|m| matches!(m.trim(), "instant" | "sync"));
+        let instant_model = instant.then(|| {
+            std::env::var("OPPER_INSTANT_MODEL")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| DEFAULT_OPPER_INSTANT_MODEL.to_string())
+        });
+
         let http = Client::builder()
-            .timeout(Duration::from_secs(60))
+            .timeout(Duration::from_secs(120))
             .user_agent("regeringskollen/0.1")
             .build()
             .ok()?;
@@ -170,7 +170,52 @@ impl OpperBatchClient {
             base_url,
             model,
             callback_url,
+            instant_model,
         })
+    }
+
+    /// One synchronous structured-output call to Opper's OpenAI-compatible chat endpoint.
+    async fn complete_one(
+        &self,
+        model: &str,
+        req: &EnrichmentRequest,
+    ) -> Result<EnrichmentOutput, String> {
+        let body = json!({
+            "model": model,
+            "temperature": 0.1,
+            "max_completion_tokens": BATCH_MAX_COMPLETION_TOKENS,
+            "messages": enrichment::build_messages(req),
+            "response_format": enrichment::response_format(),
+        });
+        let resp = self
+            .http
+            .post(DEFAULT_OPPER_CHAT_URL)
+            .bearer_auth(&self.api_key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("request failed: {e}"))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| format!("reading response: {e}"))?;
+        if !status.is_success() {
+            return Err(format!(
+                "HTTP {status}: {}",
+                enrichment::truncate_chars(&text, 300)
+            ));
+        }
+        let val: Value =
+            serde_json::from_str(&text).map_err(|e| format!("parsing response: {e}"))?;
+        let content = val
+            .pointer("/choices/0/message/content")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "response has no message content".to_string())?;
+        let out: EnrichmentOutput =
+            serde_json::from_str(content).map_err(|e| format!("invalid enrichment JSON: {e}"))?;
+        validate_enrichment_output(&out).map_err(|e| e.to_string())?;
+        Ok(out)
     }
 
     /// Build the exact `POST /v3/batches` JSON payload conforming to Opper's OpenAPI `BatchRequest`.
@@ -192,8 +237,8 @@ impl OpperBatchClient {
                         "temperature": 0.1,
                         "max_completion_tokens": BATCH_MAX_COMPLETION_TOKENS,
                         "reasoning_effort": "low",
-                        "messages": OpperClient::build_messages(&item.request),
-                        "response_format": OpperClient::response_format()
+                        "messages": enrichment::build_messages(&item.request),
+                        "response_format": enrichment::response_format()
                     }
                 })
             })
@@ -221,12 +266,37 @@ impl OpperBatchClient {
 }
 
 impl BatchEnrichmentClient for OpperBatchClient {
+    fn reads_full_text(&self) -> bool {
+        true
+    }
+
     fn provider_name(&self) -> &str {
         "opper"
     }
 
     fn model_name(&self) -> &str {
-        &self.model
+        self.instant_model.as_deref().unwrap_or(&self.model)
+    }
+
+    fn complete_now<'a>(
+        &'a self,
+        items: &'a [BatchSubmissionItem],
+    ) -> Option<BoxFuture<'a, Vec<BatchResultEntry>>> {
+        let model = self.instant_model.as_deref()?;
+        Some(Box::pin(async move {
+            let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
+            let calls = items.iter().map(|item| {
+                let limit = limit.clone();
+                async move {
+                    let _permit = limit.acquire_owned().await.ok();
+                    BatchResultEntry {
+                        custom_id: item.custom_id.clone(),
+                        output: self.complete_one(model, &item.request).await,
+                    }
+                }
+            });
+            join_all(calls).await
+        }))
     }
 
     fn create_batch<'a>(
@@ -509,42 +579,14 @@ pub async fn poll_and_apply_active_batches(
                     };
                     match entry.output {
                         Ok(out) => {
-                            let impacts_json = serde_json::to_value(&out.impacts)?;
-                            db::upsert_document_enrichment(
-                                &mut *tx,
+                            apply_enrichment(
+                                &mut tx,
                                 doc_id,
                                 &batch.prompt_version,
                                 &batch.model,
-                                out.headline.trim(),
-                                out.summary.trim(),
-                                &impacts_json,
-                                out.friction_rating,
-                                out.friction_rationale
-                                    .as_deref()
-                                    .map(str::trim)
-                                    .filter(|s| !s.is_empty()),
+                                &out,
                             )
                             .await?;
-                            if let Some(fr) = out.friction_rating {
-                                let chain_fr = match fr {
-                                    DocumentEnrichmentFrictionRating::Approved => {
-                                        LegislativeChainFrictionRating::Approved
-                                    }
-                                    DocumentEnrichmentFrictionRating::Remarks => {
-                                        LegislativeChainFrictionRating::Remarks
-                                    }
-                                    DocumentEnrichmentFrictionRating::Rejected => {
-                                        LegislativeChainFrictionRating::Rejected
-                                    }
-                                    DocumentEnrichmentFrictionRating::Neutral => {
-                                        LegislativeChainFrictionRating::Neutral
-                                    }
-                                };
-                                db::update_chain_friction_from_enrichment(
-                                    &mut *tx, doc_id, chain_fr,
-                                )
-                                .await?;
-                            }
                             db::update_ai_batch_item_status(
                                 &mut *tx,
                                 item_id,
@@ -646,9 +688,16 @@ pub async fn run_batch_enrichment_cycle(
         return Ok(report);
     }
 
+    // Read each document's own text so summaries explain the substance, not just the title.
+    let texts = if client.reads_full_text() {
+        fetch_texts(&candidates).await
+    } else {
+        vec![None; candidates.len()]
+    };
     let items: Vec<BatchSubmissionItem> = candidates
         .into_iter()
-        .map(|doc| BatchSubmissionItem {
+        .zip(texts)
+        .map(|(doc, full_text)| BatchSubmissionItem {
             document_id: doc.id,
             custom_id: make_custom_id(doc.id),
             request: EnrichmentRequest {
@@ -657,9 +706,43 @@ pub async fn run_batch_enrichment_cycle(
                 title: doc.title,
                 status_text: doc.status_text,
                 summary_excerpt: doc.summary_excerpt,
+                full_text,
             },
         })
         .collect();
+
+    if let Some(pending) = client.complete_now(&items) {
+        let entries = pending.await;
+        let mut tx = northstack::db::begin(pool).await?;
+        for (item, entry) in items.iter().zip(entries) {
+            match entry.output {
+                Ok(out) => {
+                    apply_enrichment(
+                        &mut tx,
+                        item.document_id,
+                        prompt_version,
+                        client.model_name(),
+                        &out,
+                    )
+                    .await?;
+                    report.enrichments_applied += 1;
+                }
+                Err(err) => {
+                    warn!(document_id = %item.document_id, error = %err, "instant enrichment failed");
+                    report.item_errors += 1;
+                }
+            }
+        }
+        tx.commit().await?;
+        info!(
+            applied = report.enrichments_applied,
+            errors = report.item_errors,
+            model = client.model_name(),
+            prompt_version,
+            "applied instant Opper enrichments"
+        );
+        return Ok(report);
+    }
 
     let created = client.create_batch(prompt_version, &items).await?;
 
@@ -694,6 +777,105 @@ pub async fn run_batch_enrichment_cycle(
     Ok(report)
 }
 
+/// Persist one enrichment and propagate its friction rating onto the document's chains.
+async fn apply_enrichment(
+    tx: &mut sqlx::Transaction<'static, sqlx::Sqlite>,
+    doc_id: Uuid,
+    prompt_version: &str,
+    model: &str,
+    out: &EnrichmentOutput,
+) -> anyhow::Result<()> {
+    let impacts_json = serde_json::to_value(&out.impacts)?;
+    let explainer_json = serde_json::to_value(&out.explainer)?;
+    db::upsert_document_enrichment(
+        &mut **tx,
+        doc_id,
+        prompt_version,
+        model,
+        out.headline.trim(),
+        out.summary.trim(),
+        &impacts_json,
+        out.friction_rating,
+        out.friction_rationale
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+        Some(&explainer_json),
+    )
+    .await?;
+    if let Some(fr) = out.friction_rating {
+        let chain_fr = match fr {
+            DocumentEnrichmentFrictionRating::Approved => LegislativeChainFrictionRating::Approved,
+            DocumentEnrichmentFrictionRating::Remarks => LegislativeChainFrictionRating::Remarks,
+            DocumentEnrichmentFrictionRating::Rejected => LegislativeChainFrictionRating::Rejected,
+            DocumentEnrichmentFrictionRating::Neutral => LegislativeChainFrictionRating::Neutral,
+        };
+        db::update_chain_friction_from_enrichment(&mut **tx, doc_id, chain_fr).await?;
+    }
+    Ok(())
+}
+
+/// Await borrowed futures concurrently, keeping input order (tiny stand-in for `futures::join_all`).
+async fn join_all<F: std::future::Future>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut pending: Vec<Pin<Box<F>>> = futs.into_iter().map(Box::pin).collect();
+    let mut done: Vec<Option<F::Output>> = pending.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut all_ready = true;
+        for (i, fut) in pending.iter_mut().enumerate() {
+            if done[i].is_none() {
+                match fut.as_mut().poll(cx) {
+                    Poll::Ready(v) => done[i] = Some(v),
+                    Poll::Pending => all_ready = false,
+                }
+            }
+        }
+        if all_ready {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    done.into_iter()
+        .map(|v| v.expect("all futures completed"))
+        .collect()
+}
+
+/// Fetch body text for every candidate, six at a time, preserving order. Missing text is `None`.
+async fn fetch_texts(candidates: &[UnenrichedDocument]) -> Vec<Option<String>> {
+    let http = doc_text::http_client();
+    let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
+    let mut set = tokio::task::JoinSet::new();
+    for (idx, doc) in candidates.iter().enumerate() {
+        let (http, limit) = (http.clone(), limit.clone());
+        let (system, external_id, url) = (
+            doc.source_system,
+            doc.external_id.clone(),
+            doc.source_url.clone(),
+        );
+        set.spawn(async move {
+            let _permit = limit.acquire_owned().await.ok();
+            (
+                idx,
+                doc_text::fetch_document_text(&http, system, &external_id, &url).await,
+            )
+        });
+    }
+    let mut out = vec![None; candidates.len()];
+    while let Some(joined) = set.join_next().await {
+        if let Ok((idx, text)) = joined {
+            out[idx] = text;
+        }
+    }
+    let fetched = out.iter().filter(|t| t.is_some()).count();
+    info!(
+        fetched,
+        total = candidates.len(),
+        "fetched document text for enrichment"
+    );
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -711,6 +893,7 @@ mod tests {
                 title: "Utökat skydd för vissa civila vapentransporter".into(),
                 status_text: None,
                 summary_excerpt: Some("Regeringen föreslår skärpta krav.".into()),
+                full_text: None,
             },
         };
         let payload = OpperBatchClient::build_create_payload(

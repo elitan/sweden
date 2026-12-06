@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt,\n                  d.external_id, d.source_system, d.source_url\n         FROM documents d\n         LEFT JOIN document_enrichments e\n           ON e.document_id = d.id AND e.prompt_version = $1\n         WHERE e.id IS NULL\n           AND d.doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')\n           AND NOT EXISTS (\n             SELECT 1\n             FROM ai_batch_items bi\n             JOIN ai_batches b ON b.id = bi.batch_id\n             WHERE bi.document_id = d.id\n               AND b.prompt_version = $1\n               AND b.status IN ('submitted', 'in_progress', 'finalizing')\n           )\n         ORDER BY\n           CASE d.doc_type\n             WHEN 'prop' THEN 1\n             WHEN 'bet' THEN 2\n             WHEN 'lagradsremiss' THEN 3\n             WHEN 'remiss' THEN 4\n             WHEN 'sou' THEN 5\n             WHEN 'dir' THEN 6\n             ELSE 7\n           END ASC,\n           d.published_date DESC,\n           d.id DESC\n         LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "status_text",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "status_text"
+          }
+        }
+      },
+      {
+        "name": "summary_excerpt",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "summary_excerpt"
+          }
+        }
+      },
+      {
+        "name": "external_id",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "source_system",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_system"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ce91ff8285c0885233965f04634c83aa4e02a6c8e80c3978ec0196e8a0bdc2b4"
+}

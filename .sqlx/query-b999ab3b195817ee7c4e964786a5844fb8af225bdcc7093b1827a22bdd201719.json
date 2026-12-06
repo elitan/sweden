@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.id, c.slug, c.title, c.current_stage, c.started_date, c.latest_date,\n                  c.decided_date, c.friction_rating,\n                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS \"document_count!: i64\",\n                  (SELECT d.canonical_code FROM chain_documents cd\n                   JOIN documents d ON d.id = cd.document_id\n                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL\n                   ORDER BY d.published_date DESC, d.id DESC\n                   LIMIT 1) AS \"primary_code: String\",\n                  (SELECT e.headline FROM chain_documents cd\n                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $2\n                   WHERE cd.chain_id = c.id\n                   ORDER BY e.created_at DESC\n                   LIMIT 1) AS \"ai_headline: String\"\n           FROM legislative_chains c\n           WHERE c.department_id = $1\n           ORDER BY c.latest_date DESC, c.id DESC\n           LIMIT $3",
+  "query": "SELECT c.id, c.slug, c.title, c.current_stage, c.started_date, c.latest_date,\n                  c.decided_date, c.friction_rating,\n                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS \"document_count!: i64\",\n                  (SELECT d.canonical_code FROM chain_documents cd\n                   JOIN documents d ON d.id = cd.document_id\n                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL\n                   ORDER BY d.published_date DESC, d.id DESC\n                   LIMIT 1) AS \"primary_code: String\",\n                  (SELECT e.headline FROM chain_documents cd\n                   JOIN document_enrichments e ON e.document_id = cd.document_id\n                   WHERE cd.chain_id = c.id\n                   ORDER BY (e.prompt_version = $2) DESC,\n                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)\n                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2\n                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,\n                     e.created_at DESC\n                   LIMIT 1) AS \"ai_headline: String\"\n           FROM legislative_chains c\n           WHERE c.department_id = $1\n           ORDER BY c.latest_date DESC, c.id DESC\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -137,5 +137,5 @@
       true
     ]
   },
-  "hash": "a67a7fa4f2bc121d4c2cb8787c0614b00791d8cdb7ed1ee2e38e3c5234477704"
+  "hash": "b999ab3b195817ee7c4e964786a5844fb8af225bdcc7093b1827a22bdd201719"
 }

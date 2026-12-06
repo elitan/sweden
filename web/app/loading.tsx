@@ -1,13 +1,14 @@
 export default function Loading() {
   return (
-    <div className="space-y-4 py-6">
-      <div className="h-7 w-64 animate-pulse rounded-md bg-muted/70" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="h-24 animate-pulse rounded-lg border border-border bg-card/70" />
+    <div className="space-y-8" aria-busy="true" aria-label="Laddar">
+      <div className="h-4 w-40 animate-pulse rounded-full bg-muted" />
+      <div className="h-12 w-full max-w-xl animate-pulse rounded-2xl bg-muted" />
+      <div className="h-5 w-full max-w-2xl animate-pulse rounded-full bg-muted" />
+      <div className="grid grid-cols-2 gap-6 pt-6 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted" />
         ))}
       </div>
-      <div className="h-80 animate-pulse rounded-lg border border-border bg-card/60" />
     </div>
   );
 }

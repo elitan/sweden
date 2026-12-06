@@ -319,9 +319,13 @@ pub async fn list_department_pipeline_chains(
                    ORDER BY d.published_date DESC, d.id DESC
                    LIMIT 1) AS "primary_code: String",
                   (SELECT e.headline FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $2
+                   JOIN document_enrichments e ON e.document_id = cd.document_id
                    WHERE cd.chain_id = c.id
-                   ORDER BY e.created_at DESC
+                   ORDER BY (e.prompt_version = $2) DESC,
+                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
+                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
+                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
+                     e.created_at DESC
                    LIMIT 1) AS "ai_headline: String"
            FROM legislative_chains c
            WHERE c.department_id = $1
@@ -353,6 +357,7 @@ pub struct ChangelogRow {
     pub enrich_impacts_json: Option<serde_json::Value>,
     pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
     pub enrich_friction_rationale: Option<String>,
+    pub enrich_explainer_json: Option<serde_json::Value>,
 }
 
 pub async fn list_department_changelog(
@@ -375,10 +380,14 @@ pub async fn list_department_changelog(
                   e.summary AS "enrich_summary: String",
                   e.impacts_json AS "enrich_impacts_json: serde_json::Value",
                   e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
-                  e.friction_rationale AS "enrich_friction_rationale: String"
+                  e.friction_rationale AS "enrich_friction_rationale: String",
+                  e.explainer_json AS "enrich_explainer_json: serde_json::Value"
            FROM documents d
            LEFT JOIN document_enrichments e
-             ON e.document_id = d.id AND e.prompt_version = $2
+             ON e.id = (SELECT e2.id FROM document_enrichments e2
+                        WHERE e2.document_id = d.id
+                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC
+                        LIMIT 1)
            WHERE d.department_id = $1
            ORDER BY d.published_date DESC, d.id DESC
            LIMIT $3"#,
@@ -440,6 +449,7 @@ pub struct CaseTimelineRow {
     pub enrich_impacts_json: Option<serde_json::Value>,
     pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
     pub enrich_friction_rationale: Option<String>,
+    pub enrich_explainer_json: Option<serde_json::Value>,
 }
 
 pub async fn list_case_timeline(
@@ -460,11 +470,15 @@ pub async fn list_case_timeline(
                   e.summary AS "enrich_summary: String",
                   e.impacts_json AS "enrich_impacts_json: serde_json::Value",
                   e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
-                  e.friction_rationale AS "enrich_friction_rationale: String"
+                  e.friction_rationale AS "enrich_friction_rationale: String",
+                  e.explainer_json AS "enrich_explainer_json: serde_json::Value"
            FROM chain_documents cd
            JOIN documents d ON d.id = cd.document_id
            LEFT JOIN document_enrichments e
-             ON e.document_id = d.id AND e.prompt_version = $2
+             ON e.id = (SELECT e2.id FROM document_enrichments e2
+                        WHERE e2.document_id = d.id
+                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC
+                        LIMIT 1)
            WHERE cd.chain_id = $1
            ORDER BY
              CASE cd.stage
@@ -526,30 +540,83 @@ pub async fn list_featured_cases(
                    ORDER BY d.published_date DESC, d.id DESC
                    LIMIT 1) AS "primary_code: String",
                   (SELECT e.headline FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   JOIN document_enrichments e ON e.document_id = cd.document_id
                    WHERE cd.chain_id = c.id
-                   ORDER BY e.created_at DESC
+                   ORDER BY (e.prompt_version = $1) DESC,
+                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
+                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
+                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
+                     e.created_at DESC
                    LIMIT 1) AS "ai_headline: String",
                   (SELECT e.summary FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   JOIN document_enrichments e ON e.document_id = cd.document_id
                    WHERE cd.chain_id = c.id
-                   ORDER BY e.created_at DESC
+                   ORDER BY (e.prompt_version = $1) DESC,
+                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
+                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
+                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
+                     e.created_at DESC
                    LIMIT 1) AS "ai_summary: String",
                   (SELECT e.impacts_json FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   JOIN document_enrichments e ON e.document_id = cd.document_id
                    WHERE cd.chain_id = c.id
-                   ORDER BY e.created_at DESC
+                   ORDER BY (e.prompt_version = $1) DESC,
+                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
+                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
+                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
+                     e.created_at DESC
                    LIMIT 1) AS "ai_impacts_json: serde_json::Value"
            FROM legislative_chains c
            LEFT JOIN departments dept ON dept.id = c.department_id
            ORDER BY
              CASE WHEN EXISTS (
                SELECT 1 FROM chain_documents cd
-               JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+               JOIN document_enrichments e ON e.document_id = cd.document_id
                WHERE cd.chain_id = c.id
              ) THEN 0 ELSE 1 END ASC,
              c.latest_date DESC,
              c.id DESC
+           LIMIT $2"#,
+        pv,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct RecentEventRow {
+    pub id: Uuid,
+    pub title: String,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub published_date: NaiveDate,
+    pub source_url: String,
+    pub department_code: Option<String>,
+    pub department_name: Option<String>,
+    pub chain_slug: Option<String>,
+    pub headline: Option<String>,
+}
+
+/// Newest legislative documents (questions excluded) for the "Senaste händelserna" feed.
+pub async fn list_recent_events(db: &SqlitePool, limit: i64) -> sqlx::Result<Vec<RecentEventRow>> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        RecentEventRow,
+        r#"SELECT d.id, d.title, d.doc_type, d.canonical_code, d.published_date, d.source_url,
+                  dept.code AS "department_code: String",
+                  dept.name AS "department_name: String",
+                  (SELECT c.slug FROM chain_documents cd
+                   JOIN legislative_chains c ON c.id = cd.chain_id
+                   WHERE cd.document_id = d.id
+                   LIMIT 1) AS "chain_slug: String",
+                  (SELECT e.headline FROM document_enrichments e
+                   WHERE e.document_id = d.id
+                   ORDER BY (e.prompt_version = $1) DESC, e.created_at DESC
+                   LIMIT 1) AS "headline: String"
+           FROM documents d
+           LEFT JOIN departments dept ON dept.id = d.department_id
+           WHERE d.doc_type NOT IN ('fr', 'ip')
+           ORDER BY d.published_date DESC, d.id DESC
            LIMIT $2"#,
         pv,
         limit,

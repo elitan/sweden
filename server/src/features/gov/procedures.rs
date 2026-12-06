@@ -10,9 +10,9 @@ use super::db;
 use super::kpi::{self, ChainKpiRow, DocKpiRow, MIN_CYCLE_TIME_SAMPLES};
 use super::types::*;
 use crate::AppState;
-use crate::features::sync::batch::{self, EnrichmentExecutionMode};
+use crate::features::sync::batch;
 use crate::features::sync::db as sync_db;
-use crate::features::sync::enrichment::{CURRENT_PROMPT_VERSION, OpperClient};
+use crate::features::sync::enrichment::{CURRENT_PROMPT_VERSION, Explainer};
 
 const CONSTITUTIONAL_NOTICE: &str = "Enligt regeringsformen (12 kap. 2 §) råder förbud mot ministerstyre i Sverige. \
     Statsråd leder departementen inom Regeringskansliet (heldragen linje), men statliga förvaltningsmyndigheter \
@@ -22,7 +22,16 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
     let pool = &ctx.state.db;
     let as_of = Utc::now().date_naive();
 
-    let (departments, tenures, agencies, chains, docs, latest_successful_sync, featured_rows) = tokio::try_join!(
+    let (
+        departments,
+        tenures,
+        agencies,
+        chains,
+        docs,
+        latest_successful_sync,
+        featured_rows,
+        event_rows,
+    ) = tokio::try_join!(
         db::list_active_departments(pool),
         db::list_current_tenures(pool),
         db::list_all_agencies(pool),
@@ -30,6 +39,7 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         db::list_all_docs_for_kpi(pool),
         db::get_latest_successful_sync(pool),
         db::list_featured_cases(pool, 60),
+        db::list_recent_events(pool, 24),
     )?;
 
     let mut ministers_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
@@ -124,6 +134,8 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
                 .unwrap_or(&[]);
             let dept_docs = docs_by_dept.get(&dept.id).map(Vec::as_slice).unwrap_or(&[]);
             let kpis = kpi::compute_department_kpis(dept_chains, dept_docs, as_of);
+            let mut ministers = ministers_by_dept.remove(&dept.id).unwrap_or_default();
+            sort_lead_first(&dept.name, &mut ministers);
 
             DepartmentOverviewRow {
                 id: dept.id,
@@ -131,7 +143,7 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
                 slug: dept.slug.clone(),
                 name: dept.name.clone(),
                 is_prime_ministers_office: dept.is_prime_ministers_office,
-                ministers: ministers_by_dept.remove(&dept.id).unwrap_or_default(),
+                ministers,
                 agency_count: agency_count_by_dept.get(&dept.id).copied().unwrap_or(0),
                 state_secretary_count: staff_count_by_dept.get(&dept.id).copied().unwrap_or(0),
                 kpis,
@@ -153,36 +165,33 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         overall_friction: kpi::compute_friction_counts(&all_chain_rows),
     };
 
+    let leads_by_code: HashMap<String, MinisterBadge> = dept_rows
+        .iter()
+        .filter_map(|d| d.ministers.first().map(|m| (d.code.clone(), m.clone())))
+        .collect();
+
     let featured_cases: Vec<FeaturedCaseItem> = featured_rows
         .into_iter()
-        .map(|r| {
-            let cycle_time_days = r.decided_date.and_then(|dec| {
-                let days = (dec - r.started_date).num_days();
-                if days > 0 { Some(days) } else { None }
-            });
-            let ai_impacts: Vec<String> = r
-                .ai_impacts_json
-                .and_then(|v| serde_json::from_value(v).ok())
-                .unwrap_or_default();
-            FeaturedCaseItem {
-                id: r.id,
-                slug: r.slug,
-                title: r.title,
-                current_stage: r.current_stage,
-                department_code: r.department_code,
-                department_name: r.department_name,
-                department_slug: r.department_slug,
-                started_date: r.started_date,
-                latest_date: r.latest_date,
-                decided_date: r.decided_date,
-                cycle_time_days,
-                document_count: r.document_count,
-                friction_rating: r.friction_rating.map(FrictionLevel::from),
-                primary_code: r.primary_code,
-                ai_headline: r.ai_headline,
-                ai_summary: r.ai_summary,
-                ai_impacts,
-            }
+        .map(|r| to_featured_case(r, &leads_by_code))
+        .collect();
+
+    let latest_events: Vec<EventItem> = event_rows
+        .into_iter()
+        .map(|r| EventItem {
+            lead_minister: r
+                .department_code
+                .as_ref()
+                .and_then(|c| leads_by_code.get(c).cloned()),
+            document_id: r.id,
+            title: r.title,
+            doc_type: r.doc_type,
+            canonical_code: r.canonical_code,
+            published_date: r.published_date,
+            chain_slug: r.chain_slug,
+            source_url: r.source_url,
+            department_code: r.department_code,
+            department_name: r.department_name,
+            headline: r.headline,
         })
         .collect();
 
@@ -191,8 +200,126 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         latest_successful_sync,
         departments: dept_rows,
         featured_cases,
+        latest_events,
         parties: parties_set.into_iter().collect(),
     })
+}
+
+pub async fn cases(ctx: Ctx<AppState>, _input: ()) -> RpcResult<CasesOutput> {
+    let pool = &ctx.state.db;
+    let (departments, tenures, rows) = tokio::try_join!(
+        db::list_active_departments(pool),
+        db::list_current_tenures(pool),
+        db::list_featured_cases(pool, 2000),
+    )?;
+
+    let mut ministers_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
+    for t in tenures {
+        if matches!(
+            t.role_kind,
+            TenureRoleKind::PrimeMinister | TenureRoleKind::Minister
+        ) {
+            ministers_by_dept
+                .entry(t.department_id)
+                .or_default()
+                .push(MinisterBadge {
+                    id: t.person_id,
+                    slug: t.slug,
+                    full_name: t.full_name,
+                    role_title: t.role_title,
+                    role_kind: t.role_kind,
+                    party: t.party,
+                    portrait_url: t.portrait_url,
+                    valid_from: t.valid_from,
+                    valid_to: t.valid_to,
+                });
+        }
+    }
+    let mut leads_by_code: HashMap<String, MinisterBadge> = HashMap::new();
+    for dept in &departments {
+        if let Some(mut mins) = ministers_by_dept.remove(&dept.id) {
+            sort_lead_first(&dept.name, &mut mins);
+            if let Some(lead) = mins.into_iter().next() {
+                leads_by_code.insert(dept.code.clone(), lead);
+            }
+        }
+    }
+
+    Ok(CasesOutput {
+        cases: rows
+            .into_iter()
+            .map(|r| to_featured_case(r, &leads_by_code))
+            .collect(),
+        departments: departments
+            .into_iter()
+            .map(|d| DepartmentRef {
+                code: d.code,
+                slug: d.slug,
+                name: d.name,
+            })
+            .collect(),
+    })
+}
+
+fn to_featured_case(
+    r: db::FeaturedCaseRow,
+    leads_by_code: &HashMap<String, MinisterBadge>,
+) -> FeaturedCaseItem {
+    let cycle_time_days = r.decided_date.and_then(|dec| {
+        let days = (dec - r.started_date).num_days();
+        if days > 0 { Some(days) } else { None }
+    });
+    let ai_impacts: Vec<String> = r
+        .ai_impacts_json
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    FeaturedCaseItem {
+        lead_minister: r
+            .department_code
+            .as_ref()
+            .and_then(|c| leads_by_code.get(c).cloned()),
+        id: r.id,
+        slug: r.slug,
+        title: r.title,
+        current_stage: r.current_stage,
+        department_code: r.department_code,
+        department_name: r.department_name,
+        department_slug: r.department_slug,
+        started_date: r.started_date,
+        latest_date: r.latest_date,
+        decided_date: r.decided_date,
+        cycle_time_days,
+        document_count: r.document_count,
+        friction_rating: r.friction_rating.map(FrictionLevel::from),
+        primary_code: r.primary_code,
+        ai_headline: r.ai_headline,
+        ai_summary: r.ai_summary,
+        ai_impacts,
+    }
+}
+
+/// Orders a department's ministers so its head (departementschef) comes first: the prime
+/// minister, then the minister whose title matches the department name ("Finansdepartementet"
+/// → "Finansminister"), then title-prefix matches. The sort is stable for everyone else.
+pub(crate) fn sort_lead_first(department_name: &str, ministers: &mut [MinisterBadge]) {
+    let lower = department_name.to_lowercase();
+    let stem = lower
+        .strip_suffix("departementet")
+        .unwrap_or(&lower)
+        .to_string();
+    let first_token: String = stem.split([' ', '-']).next().unwrap_or("").to_string();
+    ministers.sort_by_key(|m| {
+        let title = m.role_title.to_lowercase();
+        if m.role_kind == TenureRoleKind::PrimeMinister {
+            0
+        } else if !stem.is_empty() && title == format!("{stem}minister") {
+            1
+        } else if !first_token.is_empty() && title.starts_with(&first_token) {
+            2
+        } else {
+            3
+        }
+    });
 }
 
 pub async fn org_chart(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OrgChartOutput> {
@@ -317,6 +444,8 @@ pub async fn org_chart(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OrgChartOutp
             .unwrap_or(&[]);
         let dept_docs = docs_by_dept.get(&dept.id).map(Vec::as_slice).unwrap_or(&[]);
         let kpis = kpi::compute_department_kpis(dept_chains, dept_docs, as_of);
+        let mut ministers = ministers_by_dept.remove(&dept.id).unwrap_or_default();
+        sort_lead_first(&dept.name, &mut ministers);
 
         let node = OrgDepartmentNode {
             id: dept.id,
@@ -325,7 +454,7 @@ pub async fn org_chart(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OrgChartOutp
             name: dept.name,
             is_prime_ministers_office: dept.is_prime_ministers_office,
             source_url: dept.source_url,
-            ministers: ministers_by_dept.remove(&dept.id).unwrap_or_default(),
+            ministers,
             political_staff: staff_by_dept.remove(&dept.id).unwrap_or_default(),
             agencies: agencies_by_dept.remove(&dept.id).unwrap_or_default(),
             kpis,
@@ -496,6 +625,7 @@ pub async fn minister_detail(
                     r.enrich_impacts_json,
                     r.enrich_friction_rating,
                     r.enrich_friction_rationale,
+                    r.enrich_explainer_json,
                 );
                 ChangelogEntry {
                     document_id: r.document_id,
@@ -513,6 +643,9 @@ pub async fn minister_detail(
             })
             .collect();
 
+        if let Some(d) = &dept {
+            sort_lead_first(&d.name, &mut mins);
+        }
         (dept, mins, staff, ag_count, kpis, active_chains, changelog)
     } else {
         (
@@ -557,7 +690,7 @@ pub async fn case_detail(
             db::get_department_by_id(pool, dept_id),
             db::list_current_tenures_for_department(pool, dept_id),
         )?;
-        let mins = tenures
+        let mut mins: Vec<MinisterBadge> = tenures
             .into_iter()
             .filter(|t| {
                 matches!(
@@ -577,6 +710,9 @@ pub async fn case_detail(
                 valid_to: t.valid_to,
             })
             .collect();
+        if let Some(d) = &dept {
+            sort_lead_first(&d.name, &mut mins);
+        }
         (dept, mins)
     } else {
         (None, Vec::new())
@@ -593,6 +729,7 @@ pub async fn case_detail(
                 r.enrich_impacts_json,
                 r.enrich_friction_rating,
                 r.enrich_friction_rationale,
+                r.enrich_explainer_json,
             );
             CaseTimelineDocument {
                 document_id: r.document_id,
@@ -617,10 +754,28 @@ pub async fn case_detail(
         .collect();
 
     // Pick the most recent / highest-stage AI enrichment as the chain's lead summary
+    // The proposal itself explains the substance best: prefer the proposition, then Lagrådet,
+    // the inquiry and so on; among equals prefer a v2 explainer, then the newest document.
+    let doc_rank = |t: DocumentDocType| match t {
+        DocumentDocType::Prop => 0,
+        DocumentDocType::Lagradsremiss => 1,
+        DocumentDocType::Sou | DocumentDocType::Ds => 2,
+        DocumentDocType::Remiss => 3,
+        DocumentDocType::Dir => 4,
+        _ => 5,
+    };
     let lead_enrichment = timeline
         .iter()
-        .rev()
-        .find_map(|item| item.enrichment.clone());
+        .enumerate()
+        .filter_map(|(i, item)| item.enrichment.as_ref().map(|e| (i, item.doc_type, e)))
+        .min_by_key(|(i, doc_type, e)| {
+            (
+                e.explainer.is_none(),
+                doc_rank(*doc_type),
+                std::cmp::Reverse(*i),
+            )
+        })
+        .map(|(_, _, e)| e.clone());
 
     let cycle_time_days = header.decided_date.and_then(|dec| {
         let days = (dec - header.started_date).num_days();
@@ -653,33 +808,15 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
         db::fetch_status_counts(pool),
     )?;
     let latest_run = recent_runs.first().cloned();
-    let exec_mode = batch::resolve_execution_mode();
-    let ai_client = OpperClient::from_env();
-    let opper_configured = exec_mode != EnrichmentExecutionMode::Disabled;
-    let ai_mode = match exec_mode {
-        EnrichmentExecutionMode::OpperBatch => "batch",
-        EnrichmentExecutionMode::Synchronous => "sync",
-        EnrichmentExecutionMode::Disabled => "disabled",
+    let opper_configured = batch::is_configured();
+    let ai_mode = if opper_configured {
+        "batch"
+    } else {
+        "disabled"
     }
     .to_string();
-    let ai_provider_label = match (
-        exec_mode,
-        ai_client.as_ref().map(OpperClient::provider_name),
-    ) {
-        (EnrichmentExecutionMode::OpperBatch, _) => {
-            "Opper.ai Batch API (/v3/batches · ~50 % rabatt)"
-        }
-        (_, Some("openrouter")) => "OpenRouter (synkron JSON Schema)",
-        _ => "Opper.ai (strukturerad JSON-output)",
-    };
-    let ai_provider_url = match (
-        exec_mode,
-        ai_client.as_ref().map(OpperClient::provider_name),
-    ) {
-        (EnrichmentExecutionMode::OpperBatch, _) => "https://api.opper.ai",
-        (_, Some("openrouter")) => "https://openrouter.ai",
-        _ => "https://api.opper.ai",
-    };
+    let ai_provider_label = "Opper.ai Batch API (/v3/batches · ~50 % rabatt)";
+    let ai_provider_url = "https://api.opper.ai";
 
     let source_status = |key: &str, fallback: &str| -> String {
         latest_run
@@ -783,6 +920,7 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_enrichment_summary(
     prompt_version: Option<String>,
     model: Option<String>,
@@ -791,6 +929,7 @@ fn build_enrichment_summary(
     impacts_json: Option<serde_json::Value>,
     friction_rating: Option<DocumentEnrichmentFrictionRating>,
     friction_rationale: Option<String>,
+    explainer_json: Option<serde_json::Value>,
 ) -> Option<EnrichmentSummary> {
     let headline = headline?;
     let summary = summary?;
@@ -806,5 +945,58 @@ fn build_enrichment_summary(
         impacts,
         friction_rating: friction_rating.map(FrictionLevel::from),
         friction_rationale,
+        explainer: explainer_json
+            .and_then(|v| serde_json::from_value::<Explainer>(v).ok())
+            .map(|e| PlainExplainer {
+                problem: e.problem,
+                proposal: e.proposal,
+                expected_effect: e.expected_effect,
+                example: e.example,
+                affected: e.affected,
+            }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn badge(title: &str, kind: TenureRoleKind) -> MinisterBadge {
+        MinisterBadge {
+            id: Uuid::new_v4(),
+            slug: title.to_lowercase(),
+            full_name: title.to_string(),
+            role_title: title.to_string(),
+            role_kind: kind,
+            party: None,
+            portrait_url: None,
+            valid_from: NaiveDate::from_ymd_opt(2024, 1, 1).unwrap(),
+            valid_to: None,
+        }
+    }
+
+    #[test]
+    fn department_head_is_sorted_first() {
+        let mut fi = vec![
+            badge("Finansmarknadsminister", TenureRoleKind::Minister),
+            badge("Finansminister", TenureRoleKind::Minister),
+        ];
+        sort_lead_first("Finansdepartementet", &mut fi);
+        assert_eq!(fi[0].role_title, "Finansminister");
+
+        let mut li = vec![
+            badge("Jord- och skogsbruksminister", TenureRoleKind::Minister),
+            badge("Landsbygdsminister", TenureRoleKind::Minister),
+        ];
+        sort_lead_first("Landsbygds- och infrastrukturdepartementet", &mut li);
+        assert_eq!(li[0].role_title, "Landsbygdsminister");
+
+        let mut sb = vec![
+            badge("EU-minister", TenureRoleKind::Minister),
+            badge("Statsminister", TenureRoleKind::PrimeMinister),
+        ];
+        sort_lead_first("Statsrådsberedningen", &mut sb);
+        assert_eq!(sb[0].role_title, "Statsminister");
+    }
 }

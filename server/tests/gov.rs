@@ -13,8 +13,8 @@ use server::db::{
     LegislativeChainFrictionRating, TenureRoleKind,
 };
 use server::features::gov::types::{
-    CaseDetailOutput, FrictionLevel, MinisterDetailOutput, OrgChartOutput, OverviewOutput,
-    StatusOutput,
+    CaseDetailOutput, CasesOutput, FrictionLevel, MinisterDetailOutput, OrgChartOutput,
+    OverviewOutput, StatusOutput,
 };
 use server::features::sync::db::{self as sync_db, UpsertDocumentParams};
 use server::features::sync::enrichment::CURRENT_PROMPT_VERSION;
@@ -260,6 +260,13 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
         &json!(["Ny straffskala", "Utökade utredningsbefogenheter"]),
         Some(DocumentEnrichmentFrictionRating::Approved),
         Some("Justitieutskottet tillstyrkte lagförslaget."),
+        Some(&json!({
+            "problem": "Enligt regeringen är straffen för människohandel för låga.",
+            "proposal": "Ett nytt brott införs.",
+            "expected_effect": "Fler ska kunna dömas.",
+            "example": "Den som utnyttjar någon i tvångsarbete kan dömas till fängelse.",
+            "affected": "Brottsoffer, polis, domstolar"
+        })),
     )
     .await
     .unwrap();
@@ -354,6 +361,32 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
     assert_eq!(ju.kpis.cycle_time.median_days, Some(51.0));
     assert_eq!(ju.kpis.answer_sla.avg_response_days, Some(9.0));
     assert_eq!(ju.kpis.answer_sla.within_14_days_pct, Some(100.0));
+    // News feed: legislative documents only (no questions), each with the department's face.
+    assert!(!ov.latest_events.is_empty());
+    assert!(
+        ov.latest_events
+            .iter()
+            .all(|e| !matches!(e.doc_type, DocumentDocType::Fr | DocumentDocType::Ip))
+    );
+    let ju_event = ov
+        .latest_events
+        .iter()
+        .find(|e| e.department_code.as_deref() == Some("Ju"))
+        .unwrap();
+    assert_eq!(
+        ju_event.lead_minister.as_ref().map(|m| m.slug.as_str()),
+        Some("gunnar-strommer")
+    );
+
+    // Lagförslag list: every chain, with the responsible department's lead minister.
+    let cases: CasesOutput = client.call("gov.cases", &()).await.unwrap();
+    assert_eq!(cases.cases.len(), 2);
+    assert_eq!(cases.departments.len(), 2);
+    assert!(
+        cases.cases.iter().all(|c| {
+            c.lead_minister.as_ref().map(|m| m.slug.as_str()) == Some("gunnar-strommer")
+        })
+    );
 
     // 2. Org Chart
     let org: OrgChartOutput = client.call("gov.orgChart", &()).await.unwrap();

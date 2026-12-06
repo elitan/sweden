@@ -1,304 +1,301 @@
-import {
-  ArrowLeft,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  FileText,
-  GitCommitHorizontal,
-  Sparkles,
-} from "lucide-react";
-import { api, type PageProps } from "northstack";
+// "/arende/:slug": one proposal, explained step by step – where it is, how long it has taken, what happens next.
+import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
+import { api, type CaseTimelineDocument, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
-import { FrictionBadge } from "../../components/friction-pill";
 import {
   STAGE_META,
+  STAGE_NEXT,
   STAGE_ORDER,
-  docTypeBadgeClass,
+  daysBetween,
   docTypeLabel,
-  linkSourceLabel,
-  partyDotColor,
-  sourceSystemLabel,
+  documentSentence,
+  durationSv,
+  formatDateSv,
+  outcomeLabel,
+  relativeDateSv,
+  stageIndex,
+  type StageKey,
 } from "../../components/labels";
+import { FaceStack, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
+
+/** A short, human excerpt (e.g. a report's subtitle), skipping raw text dumps that just repeat the title. */
+function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | null {
+  const text = doc.summaryExcerpt?.trim();
+  if (!text || text.length > 220) return null;
+  if (text.startsWith(caseTitle) || text.startsWith(doc.title)) return null;
+  return text;
+}
 
 export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) {
   const data = api.gov.caseDetail.useQuery({ slug: params.slug });
-  const {
-    title,
-    currentStage,
-    startedDate,
-    latestDate,
-    decidedDate,
-    cycleTimeDays,
-    frictionRating,
-    department,
-    departmentMinisters,
-    leadEnrichment,
-    timeline,
-  } = data;
+  const { title, currentStage, startedDate, latestDate, decidedDate, department, departmentMinisters, leadEnrichment, timeline } = data;
 
-  const reachedStages = new Set(timeline.map((item) => item.stage));
-  const currentStageIdx = STAGE_ORDER.indexOf(currentStage);
+  const currentIdx = stageIndex(currentStage);
+  const done = currentStage === "sfs";
+  const headline = leadEnrichment?.headline || title;
+
+  const docsByStage = new Map<StageKey, CaseTimelineDocument[]>();
+  for (const doc of timeline) {
+    const list = docsByStage.get(doc.stage) ?? [];
+    list.push(doc);
+    docsByStage.set(doc.stage, list);
+  }
+  // When did each step start? The first document published in it.
+  const stageStart = new Map<StageKey, string>();
+  for (const s of STAGE_ORDER) {
+    const docs = docsByStage.get(s);
+    if (docs?.length) stageStart.set(s, docs.map((d) => d.publishedDate).sort()[0]!);
+  }
+  const stagesWithDocs = STAGE_ORDER.filter((s) => stageStart.has(s));
+  /** When the step ended: the start of the next later step. `null` = still ongoing, `undefined` = unknown. */
+  function stageEnd(s: StageKey): string | null | undefined {
+    const start = stageStart.get(s)!;
+    const later = stagesWithDocs.slice(stagesWithDocs.indexOf(s) + 1);
+    if (later.length > 0) {
+      // Documents are sometimes published out of order; then the length of the step is unknown.
+      const end = stageStart.get(later[0]!)!;
+      return end >= start ? end : undefined;
+    }
+    if (s === currentStage) return null;
+    return decidedDate && decidedDate >= start ? decidedDate : undefined;
+  }
+
+  const currentSince = stageStart.get(currentStage) ?? latestDate;
+  const totalDays = daysBetween(startedDate, decidedDate);
+  const mainDoc = [...timeline].reverse().find((d) => d.stage === currentStage) ?? timeline[timeline.length - 1];
+  const summarySource =
+    timeline.find((d) => d.enrichment && leadEnrichment && d.enrichment.headline === leadEnrichment.headline)?.sourceUrl ?? mainDoc?.sourceUrl;
+  const lead = departmentMinisters[0];
 
   return (
-    <div className="space-y-6">
-      <title>{`${title} — Ärendevy · Regeringskollen`}</title>
+    <div className="space-y-14">
+      <title>{`${headline} · Regeringskollen`}</title>
 
-      {/* Breadcrumb */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <a href="/" className="inline-flex items-center gap-1 hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Översikt
-        </a>
-        {department && (
-          <>
-            <span>/</span>
-            <a href={`/org?dept=${department.slug}`} className="hover:text-foreground">
-              {department.name}
-            </a>
-          </>
+      <a href="/lagforslag" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" />
+        Alla lagförslag
+      </a>
+
+      <header className="max-w-3xl">
+        <p className="text-sm font-medium text-primary">{department?.name ?? "Regeringen"}</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{headline}</h1>
+        {headline !== title && <p className="mt-3 text-base text-muted-foreground">Officiell titel: {title}</p>}
+        {lead && (
+          <a href={`/minister/${lead.slug}`} className="group mt-6 inline-flex items-center gap-3">
+            <FaceStack people={departmentMinisters} max={3} size="md" />
+            <span className="text-sm text-muted-foreground">
+              Ansvarig: <span className="font-medium text-foreground group-hover:text-primary">{lead.fullName}</span>, {lead.roleTitle.toLowerCase()}
+              {departmentMinisters.length > 1 && ` m.fl.`}
+            </span>
+          </a>
         )}
-        <span>/</span>
-        <span className="truncate text-foreground">Ärende</span>
-      </div>
+      </header>
 
-      {/* Header Card */}
-      <section className="rounded-xl border border-border bg-card/85 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "rounded border px-2 py-0.5 text-xs font-medium",
-              STAGE_META[currentStage].badgeClass,
-            )}
-          >
-            Aktuellt steg: {STAGE_META[currentStage].label}
-          </span>
-          <FrictionBadge rating={frictionRating} />
-          {department && (
-            <a
-              href={`/org?dept=${department.slug}`}
-              className="rounded border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground/90 hover:border-sky-500/40"
-            >
-              {department.code} · {department.name}
-            </a>
-          )}
+      {/* Three plain answers */}
+      <section className="grid grid-cols-1 gap-6 border-y border-border py-8 sm:grid-cols-3">
+        <div>
+          <p className="text-sm text-muted-foreground">Var är förslaget?</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight">
+            Steg {STAGE_META[currentStage].step} av 7: {STAGE_META[currentStage].title}
+          </p>
         </div>
-
-        <h1 className="mt-3 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-          {leadEnrichment?.headline ?? title}
-        </h1>
-        {leadEnrichment && leadEnrichment.headline !== title && (
-          <p className="mt-1 text-xs text-muted-foreground">Officiell titel: {title}</p>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 font-mono-nums">
-            <Calendar className="h-3.5 w-3.5" />
-            Start: {startedDate}
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-mono-nums">
-            <GitCommitHorizontal className="h-3.5 w-3.5" />
-            Senaste aktivitet: {latestDate}
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-mono-nums">
-            <Clock className="h-3.5 w-3.5" />
-            {cycleTimeDays !== null
-              ? `Ledtid: ${cycleTimeDays} dagar (beslut ${decidedDate})`
-              : decidedDate
-                ? `Beslut: ${decidedDate}`
-                : "Pågående ärende"}
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-mono-nums">
-            <FileText className="h-3.5 w-3.5" />
-            {timeline.length} länkade källdokument
-          </span>
+        <div>
+          <p className="text-sm text-muted-foreground">{decidedDate ? "Tid från start till beslut" : "Tid sedan starten"}</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight">{durationSv(totalDays)}</p>
+          <p className="text-sm text-muted-foreground">Startade {formatDateSv(startedDate)}</p>
         </div>
+        <div>
+          <p className="text-sm text-muted-foreground">Senaste nytt</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight">{relativeDateSv(latestDate)}</p>
+          <p className="text-sm text-muted-foreground">{formatDateSv(latestDate)}</p>
+        </div>
+      </section>
 
-        {/* Active ministers in responsible department */}
-        {departmentMinisters.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/80 pt-3">
-            <span className="text-[11px] text-muted-foreground">Ansvarigt departements statsråd:</span>
-            {departmentMinisters.map((m) => (
-              <a
-                key={m.id}
-                href={`/minister/${m.slug}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background/60 px-2 py-0.5 text-[11px] text-foreground hover:border-sky-500/40 hover:text-sky-200"
-              >
-                <span className={cn("h-1.5 w-1.5 rounded-full", partyDotColor(m.party))} />
-                <span>{m.fullName}</span>
-                <span className="text-muted-foreground">· {m.roleTitle}</span>
-              </a>
-            ))}
-          </div>
-        )}
-
-        {/* 7-Step Horizontal Stage Stepper */}
-        <div className="mt-5 grid grid-cols-7 gap-1.5" aria-label="Lagstiftningsprocessens steg">
-          {STAGE_ORDER.map((stage, idx) => {
-            const hasDoc = reachedStages.has(stage);
-            const passed = idx <= currentStageIdx;
+      {/* Tracker + now / next */}
+      <section className="rounded-3xl border border-border p-6 sm:p-8">
+        <ol className="hidden grid-cols-7 sm:grid">
+          {STAGE_ORDER.map((s, i) => {
+            const reached = i <= currentIdx;
+            const isCurrent = i === currentIdx;
             return (
-              <div
-                key={stage}
-                className={cn(
-                  "rounded-md border px-2 py-1.5 text-center",
-                  hasDoc
-                    ? STAGE_META[stage].badgeClass
-                    : passed
-                      ? "border-border/80 bg-muted/30 text-muted-foreground"
-                      : "border-border/50 bg-background/30 text-muted-foreground/50",
-                )}
-              >
-                <div className="text-[10px] font-medium">{STAGE_META[stage].short}</div>
-              </div>
+              <li key={s} className="relative flex flex-col items-center text-center">
+                {i > 0 && <span className={cn("absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", reached ? "bg-primary" : "bg-border")} />}
+                <span
+                  className={cn(
+                    "relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold",
+                    reached ? "bg-primary text-primary-foreground" : "border-2 border-border bg-white text-muted-foreground",
+                    isCurrent && !done && "ring-[6px] ring-primary/15",
+                  )}
+                >
+                  {reached && !isCurrent ? <Check className="h-3.5 w-3.5" /> : STAGE_META[s].step}
+                </span>
+                <span className={cn("mt-3 text-xs", isCurrent ? "font-semibold text-foreground" : reached ? "text-foreground" : "text-muted-foreground")}>
+                  {STAGE_META[s].title}
+                </span>
+              </li>
             );
           })}
-        </div>
-      </section>
-
-      {/* Opper.ai Neutral Summary Panel */}
-      <section className="rounded-xl border border-border bg-card/75 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-            <Sparkles className="h-4 w-4 text-sky-400" />
-            Neutral AI-sammanfattning
-          </h2>
-          {leadEnrichment && (
-            <span className="font-mono-nums text-[11px] text-muted-foreground">
-              Modell: {leadEnrichment.model} · prompt {leadEnrichment.promptVersion}
-            </span>
-          )}
+        </ol>
+        <div className="sm:hidden">
+          <StageDots stage={currentStage} />
         </div>
 
-        {leadEnrichment ? (
-          <div className="mt-3 space-y-3">
-            <p className="text-sm leading-relaxed text-foreground/95">{leadEnrichment.summary}</p>
-            {leadEnrichment.impacts.length > 0 && (
-              <div>
-                <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Konkreta effekter
-                </h3>
-                <ul className="mt-1.5 space-y-1">
-                  {leadEnrichment.impacts.map((imp, idx) => (
-                    <li key={idx} className="flex items-start gap-2 text-xs text-foreground/90">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400/80" />
-                      <span>{imp}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {leadEnrichment.frictionRationale && (
-              <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background/50 px-3 py-2 text-xs">
-                <FrictionBadge rating={leadEnrichment.frictionRating ?? frictionRating} />
-                <span className="text-muted-foreground">{leadEnrichment.frictionRationale}</span>
-              </div>
+        <div className="mt-8 grid gap-6 border-t border-border pt-6 md:grid-cols-2 md:gap-10">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Just nu</p>
+            <p className="mt-2 text-lg font-semibold">{STAGE_META[currentStage].now}</p>
+            {!done && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                I det här steget sedan {formatDateSv(currentSince)} ({durationSv(daysBetween(currentSince))})
+              </p>
             )}
           </div>
-        ) : (
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Ingen Opper.ai-sammanfattning har ännu genererats för dokumenten i detta ärende (sätt{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono-nums text-[11px] text-foreground">
-              OPPER_API_KEY
-            </code>{" "}
-            och kör{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono-nums text-[11px] text-foreground">
-              just sync
-            </code>{" "}
-            för automatisk berikning). Officiella utdrag och direkta källänkar visas i tidslinjen nedan.
-          </p>
-        )}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{done ? "Klart" : "Vad händer sen?"}</p>
+            <p className="mt-2 leading-relaxed text-foreground/90">{STAGE_NEXT[currentStage]}</p>
+          </div>
+        </div>
       </section>
 
-      {/* Vertical Legislative Timeline */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">
-          Tidslinje för lagstiftningskedjan ({timeline.length} dokument)
-        </h2>
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="space-y-14">
+          {leadEnrichment?.summary ? (
+            <SummaryBlock summary={leadEnrichment.summary} impacts={leadEnrichment.impacts} explainer={leadEnrichment.explainer} sourceUrl={summarySource} />
+          ) : (
+            <div className="rounded-2xl bg-surface p-5 sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vad handlar det om?</p>
+              <p className="mt-2 text-base leading-relaxed text-foreground">
+                {STAGE_META[currentStage].title === "Utredning"
+                  ? `En statlig utredning har tittat på frågan ”${title.toLowerCase()}” och lämnat förslag till regeringen.`
+                  : `Förslaget gäller ”${title.toLowerCase()}”.`}{" "}
+                En kort sammanfattning på vanlig svenska tas fram och visas här så snart den är klar.
+              </p>
+              {mainDoc && (
+                <div className="mt-4">
+                  <SourceLink href={mainDoc.sourceUrl}>Läs originalet{mainDoc.canonicalCode ? ` (${mainDoc.canonicalCode})` : ""}</SourceLink>
+                </div>
+              )}
+            </div>
+          )}
 
-        <ol className="relative space-y-4 border-l border-border/90 pl-6">
-          {timeline.map((doc) => (
-            <li key={doc.documentId} className="relative">
-              {/* Timeline dot */}
-              <span
-                className={cn(
-                  "absolute -left-[29px] top-4 h-2.5 w-2.5 rounded-full ring-4 ring-background",
-                  STAGE_META[doc.stage].barColor,
-                )}
-              />
-
-              <article className="rounded-lg border border-border bg-card/80 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+          <section>
+            <h2 className="text-xl font-semibold tracking-tight">Steg för steg</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Vad som har hänt i varje steg, och hur lång tid det tog.</p>
+            <ol className="mt-8">
+              {STAGE_ORDER.map((s, i) => {
+                const docs = docsByStage.get(s) ?? [];
+                const reached = i <= currentIdx;
+                const isCurrent = i === currentIdx;
+                const isNext = i === currentIdx + 1;
+                const last = i === STAGE_ORDER.length - 1;
+                const start = stageStart.get(s);
+                const end = start ? stageEnd(s) : null;
+                return (
+                  <li key={s} className="relative grid grid-cols-[2rem_1fr] gap-4 pb-10">
+                    {!last && <span className={cn("absolute bottom-0 left-4 top-9 w-px", i < currentIdx ? "bg-primary/40" : "bg-border")} aria-hidden />}
                     <span
                       className={cn(
-                        "rounded border px-1.5 py-0.5 text-[10px] font-medium",
-                        docTypeBadgeClass(doc.docType),
+                        "relative z-10 mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold",
+                        reached ? "bg-primary text-primary-foreground" : "border border-border bg-white text-muted-foreground",
+                        isCurrent && !done && "ring-[5px] ring-primary/15",
                       )}
                     >
-                      {doc.canonicalCode ?? docTypeLabel(doc.docType)}
+                      {reached && !isCurrent ? <Check className="h-3.5 w-3.5" /> : STAGE_META[s].step}
                     </span>
-                    <span className="font-mono-nums text-[11px] text-muted-foreground">
-                      {doc.publishedDate}
-                    </span>
-                    {doc.decidedDate && (
-                      <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-nums text-[10px] text-emerald-300">
-                        Beslut {doc.decidedDate}
-                      </span>
-                    )}
-                    {doc.committeeCode && (
-                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono-nums text-[10px] text-muted-foreground">
-                        Utskott: {doc.committeeCode}
-                      </span>
-                    )}
-                    <span className="rounded border border-border/70 bg-background/50 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      {linkSourceLabel(doc.linkSource)}
-                      {doc.matchedCitation ? ` (${doc.matchedCitation})` : ""}
-                    </span>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    {(doc.enrichment?.frictionRating ?? doc.outcome) && (
-                      <FrictionBadge rating={doc.enrichment?.frictionRating ?? doc.outcome} />
-                    )}
-                    <a
-                      href={doc.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-background/70 px-2.5 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:border-sky-500/40 hover:bg-sky-500/10"
-                    >
-                      Öppna originaldokument ({sourceSystemLabel(doc.sourceSystem)})
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
-                </div>
+                    <div className="min-w-0 pt-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p className={cn("text-lg font-semibold", reached ? "text-foreground" : "text-muted-foreground")}>{STAGE_META[s].title}</p>
+                        {isCurrent && !done && <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">Här är förslaget nu</span>}
+                        {isNext && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">Nästa steg</span>}
+                      </div>
 
-                <h3 className="mt-2.5 text-sm font-medium text-foreground">{doc.title}</h3>
+                      {start && (
+                        <p className="mt-1 text-sm text-foreground">
+                          {formatDateSv(start)}
+                          {end && end !== start && ` – ${formatDateSv(end)}`}
+                          {end !== undefined && (
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              {end ? durationSv(daysBetween(start, end)) : `pågår, ${durationSv(daysBetween(start))} hittills`}
+                            </span>
+                          )}
+                        </p>
+                      )}
 
-                {doc.enrichment ? (
-                  <div className="mt-2.5 space-y-1.5 rounded-md border border-sky-500/20 bg-sky-500/[0.04] p-3 text-xs">
-                    <p className="font-medium text-foreground">{doc.enrichment.headline}</p>
-                    <p className="leading-relaxed text-foreground/85">{doc.enrichment.summary}</p>
-                    {doc.enrichment.impacts.length > 0 && (
-                      <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
-                        {doc.enrichment.impacts.map((imp, i) => (
-                          <li key={i}>{imp}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ) : (
-                  doc.summaryExcerpt && (
-                    <p className="mt-2 line-clamp-4 text-xs leading-relaxed text-muted-foreground">
-                      {doc.summaryExcerpt}
-                    </p>
-                  )
-                )}
-              </article>
-            </li>
-          ))}
-        </ol>
-      </section>
+                      <p className={cn("mt-2 max-w-2xl text-sm leading-relaxed", reached ? "text-muted-foreground" : "text-muted-foreground/80")}>
+                        {reached ? STAGE_META[s].explain : STAGE_META[s].hint + "."}
+                      </p>
+
+                      {docs.length > 0 && (
+                        <ul className="mt-4 space-y-3">
+                          {docs.map((d) => (
+                            <DocumentCard key={d.documentId} doc={d} caseTitle={title} />
+                          ))}
+                        </ul>
+                      )}
+                      {reached && docs.length === 0 && (
+                        <p className="mt-2 text-xs text-muted-foreground">Vi har inte hittat något dokument för det här steget. Det kan ha hoppats över.</p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </div>
+
+        <aside className="space-y-8">
+          <div className="rounded-2xl border border-border p-5 text-sm">
+            <h2 className="font-semibold text-foreground">Fakta</h2>
+            <dl className="mt-4 space-y-3">
+              <Fact label="Ansvarigt departement" value={department?.name ?? "—"} />
+              <Fact label="Första dokumentet" value={formatDateSv(startedDate)} />
+              <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
+              {decidedDate && <Fact label="Riksdagen beslutade" value={formatDateSv(decidedDate)} />}
+              <Fact label={decidedDate ? "Tid till beslut" : "Tid hittills"} value={durationSv(totalDays)} />
+              <Fact label="Dokument i ärendet" value={String(timeline.length)} />
+            </dl>
+            <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+              Alla dokument kommer från riksdagen och regeringen. Vi kopplar ihop dem automatiskt.{" "}
+              <a href="/om#metod" className="text-primary hover:underline">
+                Så gör vi
+              </a>
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{value}</dd>
+    </div>
+  );
+}
+
+function DocumentCard({ doc: d, caseTitle }: { doc: CaseTimelineDocument; caseTitle: string }) {
+  const outcome = d.outcome ? outcomeLabel(d.outcome) : null;
+  const excerpt = d.enrichment?.summary || usableExcerpt(d, caseTitle);
+  return (
+    <li className="rounded-2xl border border-border p-4 sm:p-5">
+      <p className="text-xs text-muted-foreground">
+        {formatDateSv(d.publishedDate)} · {d.canonicalCode ?? docTypeLabel(d.docType)}
+      </p>
+      <p className="mt-1 font-medium text-foreground">
+        {documentSentence(d.docType)}
+        {d.docType === "bet" && d.decidedDate && `. Riksdagen röstade ${formatDateSv(d.decidedDate)}`}
+        {outcome && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{outcome}</span>}
+      </p>
+      {d.title !== caseTitle && <p className="mt-1 text-sm text-foreground/80">”{d.title}”</p>}
+      {excerpt && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{excerpt}</p>}
+      <a href={d.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:underline">
+        Läs dokumentet <ArrowUpRight className="h-3.5 w-3.5" />
+      </a>
+    </li>
   );
 }

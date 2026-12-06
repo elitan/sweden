@@ -9,11 +9,6 @@ publish = false
 name = "app"
 path = "src/main.rs"
 
-# Standalone CLI runner for on-demand and scheduled data synchronization.
-[[bin]]
-name = "sync"
-path = "src/bin/sync.rs"
-
 [dependencies]
 northstack.workspace = true
 anyhow = "1"

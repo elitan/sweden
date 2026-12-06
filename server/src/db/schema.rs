@@ -404,6 +404,7 @@ pub struct DocumentEnrichment {
     pub friction_rating: Option<DocumentEnrichmentFrictionRating>,
     pub friction_rationale: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub explainer_json: Option<serde_json::Value>,
 }
 
 /// Parliamentary or governmental source document bound to department and date.

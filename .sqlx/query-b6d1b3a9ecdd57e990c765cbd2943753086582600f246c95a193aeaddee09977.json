@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.document_id = d.id AND e.prompt_version = $2\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
+  "query": "SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,\n                  d.published_date, d.status_text, d.source_system, d.source_url, d.outcome,\n                  (SELECT c.slug FROM chain_documents cd\n                   JOIN legislative_chains c ON c.id = cd.chain_id\n                   WHERE cd.document_id = d.id\n                   LIMIT 1) AS \"chain_slug: String\",\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\"\n           FROM documents d\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE d.department_id = $1\n           ORDER BY d.published_date DESC, d.id DESC\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -15,19 +15,8 @@
         }
       },
       {
-        "name": "external_id",
-        "ordinal": 1,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "documents",
-            "name": "external_id"
-          }
-        }
-      },
-      {
         "name": "doc_type",
-        "ordinal": 2,
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,41 +26,8 @@
         }
       },
       {
-        "name": "stage",
-        "ordinal": 3,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "chain_documents",
-            "name": "stage"
-          }
-        }
-      },
-      {
-        "name": "link_source",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "chain_documents",
-            "name": "link_source"
-          }
-        }
-      },
-      {
-        "name": "matched_citation",
-        "ordinal": 5,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "chain_documents",
-            "name": "matched_citation"
-          }
-        }
-      },
-      {
         "name": "canonical_code",
-        "ordinal": 6,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +38,7 @@
       },
       {
         "name": "title",
-        "ordinal": 7,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -93,7 +49,7 @@
       },
       {
         "name": "published_date",
-        "ordinal": 8,
+        "ordinal": 4,
         "type_info": "Date",
         "origin": {
           "Table": {
@@ -103,30 +59,8 @@
         }
       },
       {
-        "name": "decided_date",
-        "ordinal": 9,
-        "type_info": "Date",
-        "origin": {
-          "Table": {
-            "table": "documents",
-            "name": "decided_date"
-          }
-        }
-      },
-      {
-        "name": "committee_code",
-        "ordinal": 10,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "documents",
-            "name": "committee_code"
-          }
-        }
-      },
-      {
         "name": "status_text",
-        "ordinal": 11,
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -136,19 +70,8 @@
         }
       },
       {
-        "name": "outcome",
-        "ordinal": 12,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "documents",
-            "name": "outcome"
-          }
-        }
-      },
-      {
         "name": "source_system",
-        "ordinal": 13,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -159,7 +82,7 @@
       },
       {
         "name": "source_url",
-        "ordinal": 14,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -169,19 +92,30 @@
         }
       },
       {
-        "name": "summary_excerpt",
-        "ordinal": 15,
+        "name": "outcome",
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "documents",
-            "name": "summary_excerpt"
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "chain_slug: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
           }
         }
       },
       {
         "name": "enrich_prompt_version: String",
-        "ordinal": 16,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -192,7 +126,7 @@
       },
       {
         "name": "enrich_model: String",
-        "ordinal": 17,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -203,7 +137,7 @@
       },
       {
         "name": "enrich_headline: String",
-        "ordinal": 18,
+        "ordinal": 12,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -214,7 +148,7 @@
       },
       {
         "name": "enrich_summary: String",
-        "ordinal": 19,
+        "ordinal": 13,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -225,7 +159,7 @@
       },
       {
         "name": "enrich_impacts_json: serde_json::Value",
-        "ordinal": 20,
+        "ordinal": 14,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -236,7 +170,7 @@
       },
       {
         "name": "enrich_friction_rating: DocumentEnrichmentFrictionRating",
-        "ordinal": 21,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -247,7 +181,7 @@
       },
       {
         "name": "enrich_friction_rationale: String",
-        "ordinal": 22,
+        "ordinal": 16,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -255,27 +189,33 @@
             "name": "friction_rationale"
           }
         }
+      },
+      {
+        "name": "enrich_explainer_json: serde_json::Value",
+        "ordinal": 17,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "explainer_json"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
-      true,
       true,
       false,
       false,
       true,
-      true,
-      true,
-      true,
       false,
       false,
+      true,
+      true,
       true,
       true,
       true,
@@ -286,5 +226,5 @@
       true
     ]
   },
-  "hash": "6e21506326b6a292b9a2f8d1a08290a62c9956105672679303c54a90440f337b"
+  "hash": "b6d1b3a9ecdd57e990c765cbd2943753086582600f246c95a193aeaddee09977"
 }

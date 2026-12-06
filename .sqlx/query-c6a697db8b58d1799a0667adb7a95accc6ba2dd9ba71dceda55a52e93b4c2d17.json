@@ -1,0 +1,302 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "document_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "external_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "stage",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chain_documents",
+            "name": "stage"
+          }
+        }
+      },
+      {
+        "name": "link_source",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chain_documents",
+            "name": "link_source"
+          }
+        }
+      },
+      {
+        "name": "matched_citation",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chain_documents",
+            "name": "matched_citation"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "published_date",
+        "ordinal": 8,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_date"
+          }
+        }
+      },
+      {
+        "name": "decided_date",
+        "ordinal": 9,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "decided_date"
+          }
+        }
+      },
+      {
+        "name": "committee_code",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "committee_code"
+          }
+        }
+      },
+      {
+        "name": "status_text",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "status_text"
+          }
+        }
+      },
+      {
+        "name": "outcome",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "source_system",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_system"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "name": "summary_excerpt",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "summary_excerpt"
+          }
+        }
+      },
+      {
+        "name": "enrich_prompt_version: String",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "prompt_version"
+          }
+        }
+      },
+      {
+        "name": "enrich_model: String",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "enrich_headline: String",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "headline"
+          }
+        }
+      },
+      {
+        "name": "enrich_summary: String",
+        "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "name": "enrich_impacts_json: serde_json::Value",
+        "ordinal": 20,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "impacts_json"
+          }
+        }
+      },
+      {
+        "name": "enrich_friction_rating: DocumentEnrichmentFrictionRating",
+        "ordinal": 21,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "friction_rating"
+          }
+        }
+      },
+      {
+        "name": "enrich_friction_rationale: String",
+        "ordinal": 22,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "friction_rationale"
+          }
+        }
+      },
+      {
+        "name": "enrich_explainer_json: serde_json::Value",
+        "ordinal": 23,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "explainer_json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c6a697db8b58d1799a0667adb7a95accc6ba2dd9ba71dceda55a52e93b4c2d17"
+}
