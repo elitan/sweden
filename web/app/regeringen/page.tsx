@@ -114,7 +114,11 @@ function DepartmentCard({ d }: { d: OrgDepartmentNode }) {
     <article id={d.slug} className="scroll-mt-24 rounded-3xl bg-surface p-6 sm:p-8">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight">{d.name}</h3>
+          <h3 className="text-lg font-semibold tracking-tight">
+            <a href={`/departement/${d.slug}`} className="hover:text-primary hover:underline">
+              {d.name}
+            </a>
+          </h3>
           <p className="mt-0.5 text-sm text-muted-foreground">{departmentPlainScope(d.code)}</p>
         </div>
         <a href={`/lagforslag?dep=${encodeURIComponent(d.code)}`} className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground hover:opacity-80">

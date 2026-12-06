@@ -211,6 +211,8 @@ fn parse_g0v_item(
         source_system: DocumentSourceSystem::G0v,
         source_url,
         summary_excerpt,
+        party_votes_json: None,
+        motions_json: None,
     })
 }
 

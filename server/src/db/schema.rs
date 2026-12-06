@@ -482,6 +482,8 @@ pub struct Document {
     pub summary_excerpt: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
+    pub party_votes_json: Option<serde_json::Value>,
+    pub motions_json: Option<serde_json::Value>,
 }
 
 /// Linked legislative process from directive/inquiry to decision/law.

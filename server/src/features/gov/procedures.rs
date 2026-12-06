@@ -1,9 +1,11 @@
 //! RPC procedures for overview, constitutional org chart, minister scorecards, legislative cases, and status.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use chrono::{Duration, NaiveDate, Utc};
 use northstack::{Ctx, RpcError, RpcResult};
+use regex::Regex;
 use uuid::Uuid;
 
 use super::db;
@@ -290,7 +292,10 @@ fn to_featured_case(
         .unwrap_or_default();
     let topic = r
         .topic
-        .or_else(|| r.department_code.as_deref().and_then(topic_for_department));
+        .or_else(|| infer_topic(&r.title, r.department_code.as_deref()));
+    let in_force_date = r
+        .in_force_date
+        .or_else(|| r.ai_summary.as_deref().and_then(extract_in_force_date));
     let affected_groups = resolve_affected_groups(
         r.affected_groups_json.as_ref(),
         r.ai_explainer_json.as_ref(),
@@ -318,11 +323,194 @@ fn to_featured_case(
         ai_summary: r.ai_summary,
         ai_impacts,
         topic,
-        in_force_date: r.in_force_date,
+        in_force_date,
         budget_impact_sek: r.budget_impact_sek,
         budget_impact_summary: r.budget_impact_summary,
         affected_groups,
+        committee_code: r.committee_code,
     }
+}
+
+/// Infer a citizen-friendly topic from the document title first, falling back to the
+/// responsible department when no specific subject keyword matches.
+pub(crate) fn infer_topic(
+    title: &str,
+    department_code: Option<&str>,
+) -> Option<DocumentEnrichmentTopic> {
+    use DocumentEnrichmentTopic as T;
+    let lower = title.to_lowercase();
+    let has = |terms: &[&str]| terms.iter().any(|t| lower.contains(t));
+
+    if has(&[
+        "migration",
+        "asyl",
+        "utlänningslag",
+        "uppehållstillstånd",
+        "medborgarskap",
+        "återvändande",
+        "utvisning",
+    ]) {
+        return Some(T::Migration);
+    }
+    if has(&[
+        "familjer och barn",
+        "barnbidrag",
+        "föräldrapenning",
+        "föräldraförsäkring",
+        "vid ålderdom",
+        "pension",
+        "sjukpenning",
+        "sjukförsäkring",
+        "bostadsbidrag",
+        "underhållsstöd",
+    ]) {
+        return Some(T::Familj);
+    }
+    if has(&[
+        "skatt",
+        "mervärdesskatt",
+        "moms",
+        "tullkodex",
+        "tullag",
+        "budget",
+        "redovisning och revision",
+        "bokföringsnämnd",
+        "ap-fond",
+        "finansmarknad",
+        "försäkringsföretag",
+    ]) {
+        return Some(T::Ekonomi);
+    }
+    if has(&[
+        "skola",
+        "skollag",
+        "förskol",
+        "gymnasi",
+        "högskol",
+        "universitet",
+        "utbildning",
+        "lärare",
+        "elev",
+    ]) {
+        return Some(T::Skola);
+    }
+    if has(&[
+        "totalförsvar",
+        "försvarsmakt",
+        "värnplikt",
+        "civilt försvar",
+        "skyddslag",
+        "vapentransport",
+        "krisberedskap",
+    ]) {
+        return Some(T::Forsvar);
+    }
+    if has(&[
+        "bygglov",
+        "bostadsrätt",
+        "bostad",
+        "hyresrätt",
+        "körkort",
+        "järnväg",
+        "flygplats",
+        "sjötransport",
+        "cykeltrafik",
+        "felparkering",
+    ]) {
+        return Some(T::Boende);
+    }
+    if has(&[
+        "kärnkraft",
+        "klimat",
+        "växtskydd",
+        "elmarknad",
+        "energi",
+        "utsläpp",
+    ]) {
+        return Some(T::Miljo);
+    }
+    if has(&[
+        "brott",
+        "straff",
+        "polis",
+        "kriminalvård",
+        "fängelse",
+        "domstol",
+        "häkt",
+    ]) {
+        return Some(T::Brott);
+    }
+    if has(&[
+        "arbetsmarknad",
+        "arbetsmiljö",
+        "a-kassa",
+        "arbetslöshets",
+        "anställning",
+    ]) {
+        return Some(T::Arbete);
+    }
+    if has(&[
+        "hälso- och sjukvård",
+        "sjukvård",
+        "tandvård",
+        "äldreomsorg",
+        "läkemedel",
+        "apotek",
+        "humanmaterial",
+    ]) {
+        return Some(T::Vard);
+    }
+    if has(&[
+        "bistånd",
+        "internationell samverkan",
+        "utrikes",
+        "eu:s ",
+        "unionsrätt",
+    ]) {
+        return Some(T::Omvarld);
+    }
+    if has(&[
+        "grundlag",
+        "public service",
+        "kultur",
+        "idrott",
+        "trossamfund",
+    ]) {
+        return Some(T::Demokrati);
+    }
+
+    department_code.and_then(topic_for_department)
+}
+
+/// Extract a Swedish in-force date from plain-language summary text when the structured
+/// `in_force_date` column has not yet been populated (e.g. "börjar gälla den 1 april 2027").
+pub(crate) fn extract_in_force_date(text: &str) -> Option<NaiveDate> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)(?:börja[r]?\s+gälla|gälla\s+från(?:\s+och\s+med)?|träd(?:er|a)\s+i\s+kraft|ikraftträdande)\s+(?:den\s+)?(\d{1,2})\s+(januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)\s+(20\d{2})\b",
+        )
+        .expect("valid swedish in-force date regex")
+    });
+    let cap = re.captures(text)?;
+    let day: u32 = cap[1].parse().ok()?;
+    let month: u32 = match cap[2].to_lowercase().as_str() {
+        "januari" => 1,
+        "februari" => 2,
+        "mars" => 3,
+        "april" => 4,
+        "maj" => 5,
+        "juni" => 6,
+        "juli" => 7,
+        "augusti" => 8,
+        "september" => 9,
+        "oktober" => 10,
+        "november" => 11,
+        "december" => 12,
+        _ => return None,
+    };
+    let year: i32 = cap[3].parse().ok()?;
+    NaiveDate::from_ymd_opt(year, month, day)
 }
 
 /// Fallback topic for proposals that are not summarized yet, from the responsible department.
@@ -786,6 +974,12 @@ pub async fn minister_detail(
         )
     };
 
+    let question_rows = db::list_questions_for_person(pool, person.id, 30).await?;
+    let questions: Vec<ParliamentQuestionItem> = question_rows
+        .into_iter()
+        .map(|r| to_question_item(r, as_of))
+        .collect();
+
     Ok(MinisterDetailOutput {
         person,
         current_tenure,
@@ -798,7 +992,288 @@ pub async fn minister_detail(
         personal_answer_sla,
         active_chains,
         changelog,
+        questions,
     })
+}
+
+pub async fn department_detail(
+    ctx: Ctx<AppState>,
+    input: DepartmentDetailInput,
+) -> RpcResult<DepartmentDetailOutput> {
+    let pool = &ctx.state.db;
+    let as_of = Utc::now().date_naive();
+
+    let department = db::get_department_by_slug(pool, input.slug.trim())
+        .await?
+        .ok_or_else(|| {
+            RpcError::not_found(format!("Departementet '{}' hittades inte", input.slug))
+        })?;
+
+    let (
+        dept_tenures,
+        agency_rows,
+        dept_chains,
+        dept_docs,
+        pipeline_rows,
+        changelog_rows,
+        question_rows,
+    ) = tokio::try_join!(
+        db::list_current_tenures_for_department(pool, department.id),
+        db::list_agencies_for_department(pool, department.id),
+        db::list_department_chains_for_kpi(pool, department.id),
+        db::list_department_docs_for_kpi(pool, department.id),
+        db::list_department_pipeline_chains(pool, department.id, 60),
+        db::list_department_changelog(pool, department.id, 30),
+        db::list_questions_for_department(pool, department.id, 30),
+    )?;
+
+    let name_map: HashMap<Uuid, String> = dept_tenures
+        .iter()
+        .map(|t| (t.person_id, t.full_name.clone()))
+        .collect();
+    let mut ministers = Vec::new();
+    let mut political_staff = Vec::new();
+    for t in dept_tenures {
+        match t.role_kind {
+            TenureRoleKind::PrimeMinister | TenureRoleKind::Minister => {
+                ministers.push(MinisterBadge {
+                    id: t.person_id,
+                    slug: t.slug,
+                    full_name: t.full_name,
+                    role_title: t.role_title,
+                    role_kind: t.role_kind,
+                    party: t.party,
+                    portrait_url: t.portrait_url,
+                    valid_from: t.valid_from,
+                    valid_to: t.valid_to,
+                });
+            }
+            TenureRoleKind::StateSecretary => {
+                let reports_to_name = t
+                    .reports_to_person_id
+                    .and_then(|rid| name_map.get(&rid).cloned());
+                political_staff.push(PoliticalStaffMember {
+                    id: t.person_id,
+                    full_name: t.full_name,
+                    role_title: t.role_title,
+                    party: t.party,
+                    reports_to_name,
+                    valid_from: t.valid_from,
+                    source_url: t.source_url,
+                });
+            }
+        }
+    }
+    sort_lead_first(&department.name, &mut ministers);
+
+    let agencies = agency_rows
+        .into_iter()
+        .map(|a| OrgAgencyItem {
+            id: a.id,
+            slug: a.slug,
+            name: a.name,
+            short_name: a.short_name,
+            org_number: a.org_number,
+            category: a.category,
+            source_name: a.source_name,
+            source_url: a.source_url,
+        })
+        .collect();
+
+    let chain_kpi_rows: Vec<ChainKpiRow> = dept_chains
+        .into_iter()
+        .map(|c| ChainKpiRow {
+            current_stage: c.current_stage,
+            started_date: c.started_date,
+            decided_date: c.decided_date,
+            friction_rating: c.friction_rating.map(FrictionLevel::from),
+        })
+        .collect();
+    let doc_kpi_rows: Vec<DocKpiRow> = dept_docs
+        .into_iter()
+        .map(|d| DocKpiRow {
+            doc_type: d.doc_type,
+            published_date: d.published_date,
+            submitted_date: d.submitted_date,
+            answered_date: d.answered_date,
+        })
+        .collect();
+    let kpis = kpi::compute_department_kpis(&chain_kpi_rows, &doc_kpi_rows, as_of);
+
+    let active_chains = pipeline_rows
+        .into_iter()
+        .map(|c| PipelineChainItem {
+            id: c.id,
+            slug: c.slug,
+            title: c.title,
+            current_stage: c.current_stage,
+            started_date: c.started_date,
+            latest_date: c.latest_date,
+            decided_date: c.decided_date,
+            document_count: c.document_count,
+            friction_rating: c.friction_rating.map(FrictionLevel::from),
+            primary_code: c.primary_code,
+            ai_headline: c.ai_headline,
+        })
+        .collect();
+
+    let changelog = changelog_rows
+        .into_iter()
+        .map(|r| {
+            let enrichment = build_enrichment_summary(
+                r.enrich_prompt_version,
+                r.enrich_model,
+                r.enrich_headline,
+                r.enrich_summary,
+                r.enrich_impacts_json,
+                r.enrich_friction_rating,
+                r.enrich_friction_rationale,
+                r.enrich_explainer_json,
+                r.enrich_topic,
+                r.enrich_in_force_date,
+                r.enrich_budget_impact_sek,
+                r.enrich_budget_impact_summary,
+                r.enrich_affected_groups_json,
+                r.enrich_review_remarks_json,
+            );
+            ChangelogEntry {
+                document_id: r.document_id,
+                doc_type: r.doc_type,
+                canonical_code: r.canonical_code,
+                title: r.title,
+                published_date: r.published_date,
+                status_text: r.status_text,
+                source_system: r.source_system,
+                source_url: r.source_url,
+                chain_slug: r.chain_slug,
+                enrichment,
+                outcome: r.outcome.map(FrictionLevel::from),
+            }
+        })
+        .collect();
+
+    let recent_questions = question_rows
+        .into_iter()
+        .map(|r| to_question_item(r, as_of))
+        .collect();
+
+    Ok(DepartmentDetailOutput {
+        department,
+        ministers,
+        political_staff,
+        agencies,
+        kpis,
+        active_chains,
+        recent_questions,
+        changelog,
+    })
+}
+
+fn to_question_item(r: db::QuestionRow, as_of: NaiveDate) -> ParliamentQuestionItem {
+    let base_date = r.submitted_date.unwrap_or(r.published_date);
+    let end_date = r.answered_date.unwrap_or(as_of);
+    let wait_days = Some((end_date - base_date).num_days().max(0));
+    ParliamentQuestionItem {
+        document_id: r.document_id,
+        doc_type: r.doc_type,
+        canonical_code: r.canonical_code,
+        title: r.title,
+        published_date: r.published_date,
+        submitted_date: r.submitted_date,
+        answered_date: r.answered_date,
+        wait_days,
+        source_url: r.source_url,
+        addressed_minister_name: r.addressed_minister_name,
+        addressed_minister_slug: r.addressed_minister_slug,
+    }
+}
+
+fn contains_whole_word(haystack_lower: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return false;
+    }
+    let bytes = haystack_lower.as_bytes();
+    let mut start = 0;
+    while let Some(pos) = haystack_lower[start..].find(needle_lower) {
+        let abs = start + pos;
+        let before_ok = abs == 0
+            || !haystack_lower[..abs]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric);
+        let after = abs + needle_lower.len();
+        let after_ok = after >= bytes.len()
+            || !haystack_lower[after..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = abs + needle_lower.len();
+    }
+    false
+}
+
+fn extract_keywords(text: &str) -> Vec<String> {
+    const STOPWORDS: &[&str] = &[
+        "regeringen",
+        "regeringens",
+        "riksdagen",
+        "riksdagens",
+        "förslag",
+        "förslaget",
+        "lagförslag",
+        "sverige",
+        "sveriges",
+        "svensk",
+        "svenska",
+        "regler",
+        "reglerna",
+        "ändring",
+        "ändringar",
+        "ändrade",
+        "lagen",
+        "lagar",
+        "genomförande",
+        "remiss",
+        "promemorian",
+        "utredning",
+        "betänkande",
+        "proposition",
+        "skrivelse",
+        "rapport",
+        "statens",
+        "vissa",
+        "frågor",
+        "gäller",
+        "kunna",
+        "skulle",
+        "mellan",
+        "under",
+        "efter",
+        "genom",
+        "enligt",
+        "myndighet",
+        "myndigheter",
+        "departementet",
+        "utgiftsområde",
+    ];
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for raw in text.split(|c: char| !c.is_alphanumeric()) {
+        let w = raw.to_lowercase();
+        if w.chars().count() < 5 || w.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if STOPWORDS.contains(&w.as_str()) {
+            continue;
+        }
+        if seen.insert(w.clone()) {
+            out.push(w);
+        }
+    }
+    out
 }
 
 pub async fn case_detail(
@@ -844,6 +1319,21 @@ pub async fn case_detail(
     } else {
         (None, Vec::new())
     };
+
+    let mut votes: Vec<VotePoint> = Vec::new();
+    let mut motions: Vec<FollowUpMotion> = Vec::new();
+    for r in &timeline_rows {
+        if let Some(v) = &r.party_votes_json
+            && let Ok(parsed) = serde_json::from_value::<Vec<VotePoint>>(v.clone())
+        {
+            votes.extend(parsed);
+        }
+        if let Some(m) = &r.motions_json
+            && let Ok(parsed) = serde_json::from_value::<Vec<FollowUpMotion>>(m.clone())
+        {
+            motions.extend(parsed);
+        }
+    }
 
     let timeline: Vec<CaseTimelineDocument> = timeline_rows
         .into_iter()
@@ -915,11 +1405,10 @@ pub async fn case_detail(
         if days > 0 { Some(days) } else { None }
     });
 
-    let topic = lead_enrichment.as_ref().and_then(|e| e.topic).or_else(|| {
-        department
-            .as_ref()
-            .and_then(|d| topic_for_department(&d.code))
-    });
+    let topic = lead_enrichment
+        .as_ref()
+        .and_then(|e| e.topic)
+        .or_else(|| infer_topic(&header.title, department.as_ref().map(|d| d.code.as_str())));
     // The law or the Riksdag decision states the date most reliably, then the bill.
     let force_rank = |t: DocumentDocType| match t {
         DocumentDocType::Sfs => 0,
@@ -933,7 +1422,10 @@ pub async fn case_detail(
         .filter_map(|t| {
             t.enrichment
                 .as_ref()
-                .and_then(|e| e.in_force_date)
+                .and_then(|e| {
+                    e.in_force_date
+                        .or_else(|| extract_in_force_date(&e.summary))
+                })
                 .map(|d| (force_rank(t.doc_type), d))
         })
         .min_by_key(|(rank, _)| *rank)
@@ -993,6 +1485,144 @@ pub async fn case_detail(
         }
     });
 
+    let as_of = Utc::now().date_naive();
+    let committee_code = timeline.iter().rev().find_map(|t| t.committee_code.clone());
+
+    // Match agencies mentioned in title, summary, explainer, or timeline documents.
+    let mut agency_haystack = String::new();
+    agency_haystack.push_str(&header.title);
+    agency_haystack.push(' ');
+    if let Some(e) = &lead_enrichment {
+        agency_haystack.push_str(&e.headline);
+        agency_haystack.push(' ');
+        agency_haystack.push_str(&e.summary);
+        agency_haystack.push(' ');
+        if let Some(ex) = &e.explainer {
+            agency_haystack.push_str(&ex.affected);
+            agency_haystack.push(' ');
+            agency_haystack.push_str(&ex.proposal);
+            agency_haystack.push(' ');
+        }
+    }
+    for t in &timeline {
+        agency_haystack.push_str(&t.title);
+        agency_haystack.push(' ');
+    }
+    let agency_haystack_lower = agency_haystack.to_lowercase();
+
+    let (all_agencies, dept_questions, all_featured, all_depts, all_tenures) = tokio::try_join!(
+        db::list_agencies_with_department(pool),
+        async {
+            if let Some(dept_id) = header.department_id {
+                db::list_questions_for_department(pool, dept_id, 100).await
+            } else {
+                Ok(Vec::new())
+            }
+        },
+        db::list_featured_cases(pool, 300),
+        db::list_active_departments(pool),
+        db::list_current_tenures(pool),
+    )?;
+
+    let mut mentioned_agencies: Vec<MentionedAgencyRef> = Vec::new();
+    let mut seen_agency_ids = BTreeSet::new();
+    for ag in all_agencies {
+        if mentioned_agencies.len() >= 6 {
+            break;
+        }
+        let name_lower = ag.name.to_lowercase();
+        let matched = (name_lower.chars().count() >= 6
+            && agency_haystack_lower.contains(&name_lower))
+            || ag.short_name.as_deref().is_some_and(|sn| {
+                let sn_lower = sn.to_lowercase();
+                sn_lower.chars().count() >= 3
+                    && contains_whole_word(&agency_haystack_lower, &sn_lower)
+            });
+        if matched && seen_agency_ids.insert(ag.id) {
+            mentioned_agencies.push(MentionedAgencyRef {
+                id: ag.id,
+                slug: ag.slug,
+                name: ag.name,
+                short_name: ag.short_name,
+                department_slug: ag.department_slug,
+                department_name: ag.department_name,
+                source_url: ag.source_url,
+            });
+        }
+    }
+
+    // Match parliamentary questions/interpellations in the same department by keyword overlap.
+    let mut kw_source = header.title.clone();
+    if let Some(e) = &lead_enrichment {
+        kw_source.push(' ');
+        kw_source.push_str(&e.headline);
+    }
+    let keywords = extract_keywords(&kw_source);
+    let mut scored_questions: Vec<(usize, db::QuestionRow)> = dept_questions
+        .into_iter()
+        .filter_map(|q| {
+            let q_lower = q.title.to_lowercase();
+            let hits = keywords
+                .iter()
+                .filter(|k| q_lower.contains(k.as_str()))
+                .count();
+            if hits > 0 { Some((hits, q)) } else { None }
+        })
+        .collect();
+    scored_questions.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.published_date.cmp(&a.1.published_date))
+    });
+    let related_questions: Vec<ParliamentQuestionItem> = scored_questions
+        .into_iter()
+        .take(5)
+        .map(|(_, r)| to_question_item(r, as_of))
+        .collect();
+
+    // Related cases in the same topic (or department), excluding this case.
+    let mut mins_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
+    for t in all_tenures {
+        if matches!(
+            t.role_kind,
+            TenureRoleKind::PrimeMinister | TenureRoleKind::Minister
+        ) {
+            mins_by_dept
+                .entry(t.department_id)
+                .or_default()
+                .push(MinisterBadge {
+                    id: t.person_id,
+                    slug: t.slug,
+                    full_name: t.full_name,
+                    role_title: t.role_title,
+                    role_kind: t.role_kind,
+                    party: t.party,
+                    portrait_url: t.portrait_url,
+                    valid_from: t.valid_from,
+                    valid_to: t.valid_to,
+                });
+        }
+    }
+    let mut leads_by_code: HashMap<String, MinisterBadge> = HashMap::new();
+    for d in &all_depts {
+        if let Some(mut ms) = mins_by_dept.remove(&d.id) {
+            sort_lead_first(&d.name, &mut ms);
+            if let Some(first) = ms.into_iter().next() {
+                leads_by_code.insert(d.code.clone(), first);
+            }
+        }
+    }
+    let dept_code = department.as_ref().map(|d| d.code.as_str());
+    let related_cases: Vec<FeaturedCaseItem> = all_featured
+        .into_iter()
+        .filter(|r| r.id != header.id)
+        .map(|r| to_featured_case(r, &leads_by_code))
+        .filter(|c| {
+            (topic.is_some() && c.topic == topic)
+                || (dept_code.is_some() && c.department_code.as_deref() == dept_code)
+        })
+        .take(4)
+        .collect();
+
     Ok(CaseDetailOutput {
         id: header.id,
         slug: header.slug,
@@ -1014,6 +1644,12 @@ pub async fn case_detail(
         budget_impact_summary,
         affected_groups,
         review_remarks,
+        committee_code,
+        mentioned_agencies,
+        related_questions,
+        related_cases,
+        votes,
+        motions,
     })
 }
 
@@ -1255,5 +1891,49 @@ mod tests {
         ];
         sort_lead_first("Statsrådsberedningen", &mut sb);
         assert_eq!(sb[0].role_title, "Statsminister");
+    }
+
+    #[test]
+    fn extracts_swedish_in_force_dates_from_summary() {
+        assert_eq!(
+            extract_in_force_date("Lagändringen föreslås börja gälla den 1 april 2027."),
+            NaiveDate::from_ymd_opt(2027, 4, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Ändringarna ska börja gälla 1 januari 2027."),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Lagen föreslås gälla från 1 januari 2027."),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Lagen träder i kraft den 15 juli 2027."),
+            NaiveDate::from_ymd_opt(2027, 7, 15)
+        );
+        assert_eq!(extract_in_force_date("Ingen datumangivelse här."), None);
+    }
+
+    #[test]
+    fn infers_topic_from_title_before_department_fallback() {
+        assert_eq!(
+            infer_topic("Utgiftsområde 8 Migration", Some("S")),
+            Some(DocumentEnrichmentTopic::Migration)
+        );
+        assert_eq!(
+            infer_topic("En myndighet för redovisning och revision", Some("KN")),
+            Some(DocumentEnrichmentTopic::Ekonomi)
+        );
+        assert_eq!(
+            infer_topic(
+                "Utgiftsområde 12 Ekonomisk trygghet för familjer och barn",
+                Some("S")
+            ),
+            Some(DocumentEnrichmentTopic::Familj)
+        );
+        assert_eq!(
+            infer_topic("Något helt generiskt utan nyckelord", Some("Fi")),
+            Some(DocumentEnrichmentTopic::Ekonomi)
+        );
     }
 }

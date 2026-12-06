@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\",\n                  e.topic AS \"enrich_topic: DocumentEnrichmentTopic\",\n                  e.in_force_date AS \"enrich_in_force_date: NaiveDate\",\n                  e.budget_impact_sek AS \"enrich_budget_impact_sek: i64\",\n                  e.budget_impact_summary AS \"enrich_budget_impact_summary: String\",\n                  e.affected_groups_json AS \"enrich_affected_groups_json: serde_json::Value\",\n                  e.review_remarks_json AS \"enrich_review_remarks_json: serde_json::Value\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
+  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  d.party_votes_json AS \"party_votes_json: serde_json::Value\",\n                  d.motions_json AS \"motions_json: serde_json::Value\",\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\",\n                  e.topic AS \"enrich_topic: DocumentEnrichmentTopic\",\n                  e.in_force_date AS \"enrich_in_force_date: NaiveDate\",\n                  e.budget_impact_sek AS \"enrich_budget_impact_sek: i64\",\n                  e.budget_impact_summary AS \"enrich_budget_impact_summary: String\",\n                  e.affected_groups_json AS \"enrich_affected_groups_json: serde_json::Value\",\n                  e.review_remarks_json AS \"enrich_review_remarks_json: serde_json::Value\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
   "describe": {
     "columns": [
       {
@@ -180,8 +180,30 @@
         }
       },
       {
-        "name": "enrich_prompt_version: String",
+        "name": "party_votes_json: serde_json::Value",
         "ordinal": 16,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "party_votes_json"
+          }
+        }
+      },
+      {
+        "name": "motions_json: serde_json::Value",
+        "ordinal": 17,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "motions_json"
+          }
+        }
+      },
+      {
+        "name": "enrich_prompt_version: String",
+        "ordinal": 18,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -192,7 +214,7 @@
       },
       {
         "name": "enrich_model: String",
-        "ordinal": 17,
+        "ordinal": 19,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -203,7 +225,7 @@
       },
       {
         "name": "enrich_headline: String",
-        "ordinal": 18,
+        "ordinal": 20,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -214,7 +236,7 @@
       },
       {
         "name": "enrich_summary: String",
-        "ordinal": 19,
+        "ordinal": 21,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -225,7 +247,7 @@
       },
       {
         "name": "enrich_impacts_json: serde_json::Value",
-        "ordinal": 20,
+        "ordinal": 22,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -236,7 +258,7 @@
       },
       {
         "name": "enrich_friction_rating: DocumentEnrichmentFrictionRating",
-        "ordinal": 21,
+        "ordinal": 23,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -247,7 +269,7 @@
       },
       {
         "name": "enrich_friction_rationale: String",
-        "ordinal": 22,
+        "ordinal": 24,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -258,7 +280,7 @@
       },
       {
         "name": "enrich_explainer_json: serde_json::Value",
-        "ordinal": 23,
+        "ordinal": 25,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -269,7 +291,7 @@
       },
       {
         "name": "enrich_topic: DocumentEnrichmentTopic",
-        "ordinal": 24,
+        "ordinal": 26,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -280,7 +302,7 @@
       },
       {
         "name": "enrich_in_force_date: NaiveDate",
-        "ordinal": 25,
+        "ordinal": 27,
         "type_info": "Date",
         "origin": {
           "Table": {
@@ -291,7 +313,7 @@
       },
       {
         "name": "enrich_budget_impact_sek: i64",
-        "ordinal": 26,
+        "ordinal": 28,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -302,7 +324,7 @@
       },
       {
         "name": "enrich_budget_impact_summary: String",
-        "ordinal": 27,
+        "ordinal": 29,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -313,7 +335,7 @@
       },
       {
         "name": "enrich_affected_groups_json: serde_json::Value",
-        "ordinal": 28,
+        "ordinal": 30,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -324,7 +346,7 @@
       },
       {
         "name": "enrich_review_remarks_json: serde_json::Value",
-        "ordinal": 29,
+        "ordinal": 31,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -367,8 +389,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "0644cd2040aecdb701f650dc469f2f2a11ee3a461cc0a4bbfdfb3ff04db4ba27"
+  "hash": "9defe8733510f33d55ae17ca58a79c35a359033d035e861847ba1e9a009ad684"
 }

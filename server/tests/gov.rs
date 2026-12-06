@@ -220,6 +220,8 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
             source_system: DocumentSourceSystem::Riksdagen,
             source_url: "https://data.riksdagen.se/dokument/HD03313",
             summary_excerpt: None,
+            party_votes_json: None,
+            motions_json: None,
         },
     )
     .await
@@ -245,6 +247,8 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
             source_system: DocumentSourceSystem::Riksdagen,
             source_url: "https://data.riksdagen.se/dokument/HE01JuU9",
             summary_excerpt: None,
+            party_votes_json: None,
+            motions_json: None,
         },
     )
     .await
@@ -361,6 +365,8 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
             source_system: DocumentSourceSystem::Riksdagen,
             source_url: "https://data.riksdagen.se/dokument/HD11100",
             summary_excerpt: None,
+            party_votes_json: None,
+            motions_json: None,
         },
     )
     .await

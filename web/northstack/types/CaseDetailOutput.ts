@@ -4,9 +4,14 @@ import type { CaseTimelineDocument } from "./CaseTimelineDocument";
 import type { Department } from "./Department";
 import type { DocumentEnrichmentTopic } from "./DocumentEnrichmentTopic";
 import type { EnrichmentSummary } from "./EnrichmentSummary";
+import type { FeaturedCaseItem } from "./FeaturedCaseItem";
+import type { FollowUpMotion } from "./FollowUpMotion";
 import type { FrictionLevel } from "./FrictionLevel";
 import type { LegislativeChainCurrentStage } from "./LegislativeChainCurrentStage";
+import type { MentionedAgencyRef } from "./MentionedAgencyRef";
 import type { MinisterBadge } from "./MinisterBadge";
+import type { ParliamentQuestionItem } from "./ParliamentQuestionItem";
 import type { ReviewRemarkItem } from "./ReviewRemarkItem";
+import type { VotePoint } from "./VotePoint";
 
-export type CaseDetailOutput = { id: string, slug: string, chainKey: string, title: string, currentStage: LegislativeChainCurrentStage, startedDate: string, latestDate: string, decidedDate: string | null, cycleTimeDays: number | null, frictionRating: FrictionLevel | null, department: Department | null, departmentMinisters: Array<MinisterBadge>, leadEnrichment: EnrichmentSummary | null, timeline: Array<CaseTimelineDocument>, topic: DocumentEnrichmentTopic | null, inForceDate: string | null, budgetImpactSek: number | null, budgetImpactSummary: string | null, affectedGroups: Array<AffectedGroup>, reviewRemarks: Array<ReviewRemarkItem>, };
+export type CaseDetailOutput = { id: string, slug: string, chainKey: string, title: string, currentStage: LegislativeChainCurrentStage, startedDate: string, latestDate: string, decidedDate: string | null, cycleTimeDays: number | null, frictionRating: FrictionLevel | null, department: Department | null, departmentMinisters: Array<MinisterBadge>, leadEnrichment: EnrichmentSummary | null, timeline: Array<CaseTimelineDocument>, topic: DocumentEnrichmentTopic | null, inForceDate: string | null, budgetImpactSek: number | null, budgetImpactSummary: string | null, affectedGroups: Array<AffectedGroup>, reviewRemarks: Array<ReviewRemarkItem>, committeeCode: string | null, mentionedAgencies: Array<MentionedAgencyRef>, relatedQuestions: Array<ParliamentQuestionItem>, relatedCases: Array<FeaturedCaseItem>, votes: Array<VotePoint>, motions: Array<FollowUpMotion>, };

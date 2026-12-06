@@ -403,6 +403,8 @@ pub async fn run_sync_with_adapters(
                     source_system: doc.source_system,
                     source_url: &doc.source_url,
                     summary_excerpt: doc.summary_excerpt.as_deref(),
+                    party_votes_json: doc.party_votes_json.as_ref(),
+                    motions_json: doc.motions_json.as_ref(),
                 },
             )
             .await?;

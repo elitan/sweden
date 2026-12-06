@@ -1,12 +1,23 @@
 // "/arende/:slug": one proposal, explained step by step – where it is, how long it has taken, what happens next.
-import { ArrowLeft, ArrowUpRight, Check, Coins, Scale } from "lucide-react";
-import { api, type CaseTimelineDocument, type FrictionLevel, type PageProps, type ReviewRemarkItem } from "northstack";
+import { ArrowLeft, ArrowUpRight, Building2, Check, Coins, FileText, MessageSquare, Scale, Vote } from "lucide-react";
+import {
+  api,
+  type CaseTimelineDocument,
+  type FollowUpMotion,
+  type FrictionLevel,
+  type PageProps,
+  type ReviewRemarkItem,
+  type VotePoint,
+} from "northstack";
 import { cn } from "@/lib/utils";
+import { CaseCard } from "../../components/cases";
 import {
   AFFECTED_GROUP_META,
+  PARTY_NAMES,
   STAGE_META,
   STAGE_NEXT,
   STAGE_ORDER,
+  committeeName,
   daysBetween,
   docTypeLabel,
   documentSentence,
@@ -14,14 +25,16 @@ import {
   formatBudgetSek,
   formatDateSv,
   isDecided,
+  isFutureDate,
   outcomeLabel,
+  partyColor,
   relativeDateSv,
   reviewStanceMeta,
   stageIndex,
   type StageKey,
 } from "../../components/labels";
 import { TOPIC_META, TopicTag } from "../../components/topics";
-import { FaceStack, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
+import { Portrait, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
 
 /** A short, human excerpt (e.g. a report's subtitle), skipping raw text dumps that just repeat the title. */
 function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | null {
@@ -50,6 +63,12 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
     budgetImpactSummary,
     affectedGroups,
     reviewRemarks,
+    committeeCode,
+    mentionedAgencies,
+    relatedQuestions,
+    relatedCases,
+    votes,
+    motions,
   } = data;
 
   const currentIdx = stageIndex(currentStage);
@@ -85,9 +104,9 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
   const currentSince = stageStart.get(currentStage) ?? latestDate;
   const totalDays = daysBetween(startedDate, decidedDate);
   const mainDoc = [...timeline].reverse().find((d) => d.stage === currentStage) ?? timeline[timeline.length - 1];
+  const betDoc = [...timeline].reverse().find((d) => d.docType === "bet");
   const summarySource =
     timeline.find((d) => d.enrichment && leadEnrichment && d.enrichment.headline === leadEnrichment.headline)?.sourceUrl ?? mainDoc?.sourceUrl;
-  const lead = departmentMinisters[0];
   const reviewDocs = timeline.filter((d) => d.docType === "lagradsremiss" || d.docType === "remiss");
   const reviewRationale =
     timeline.find((d) => (d.docType === "lagradsremiss" || d.docType === "remiss") && d.enrichment?.frictionRationale)?.enrichment
@@ -100,31 +119,78 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
     leadEnrichment?.frictionRating ??
     timeline.find((d) => d.enrichment?.frictionRating)?.enrichment?.frictionRating ??
     null;
+  const latestIsFuture = isFutureDate(latestDate);
+  const betIsFuture = currentStage === "bet" && (!decidedDate || isFutureDate(decidedDate));
+
+  let nowText = STAGE_META[currentStage].now;
+  let nextText = STAGE_NEXT[currentStage];
+  if (currentStage === "bet") {
+    if (betDoc?.outcome === "approved") {
+      nowText = "Riksdagen har röstat ja";
+      nextText =
+        "Riksdagen har sagt ja till förslaget. Regeringen utfärdar lagen, som publiceras i Svensk författningssamling och börjar gälla från ikraftträdandedatumet.";
+    } else if (betDoc?.outcome === "rejected") {
+      nowText = "Riksdagen sa nej till förslaget";
+      nextText = "Förslaget avslogs i riksdagen och blir inte lag.";
+    } else if (betIsFuture) {
+      nowText = "Utskottet bereder förslaget inför omröstning";
+      nextText = "Riksdagen debatterar och röstar om utskottets förslag. Om riksdagen säger ja utfärdar regeringen lagen.";
+    }
+  }
+  const riksdagOutcomeText =
+    betDoc?.outcome === "approved" ? "Bifall (ja)" : betDoc?.outcome === "rejected" ? "Avslag (nej)" : null;
 
   return (
     <div className="space-y-14">
       <title>{`${headline} · Sweden`}</title>
 
-      <a href="/lagforslag" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" />
-        Alla lagförslag
-      </a>
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-label="Brödsmulor">
+        <a
+          href={topic ? `/lagforslag?amne=${topic}` : "/lagforslag"}
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {topic ? TOPIC_META[topic].label : "Alla lagförslag"}
+        </a>
+        {topic && (
+          <>
+            <span aria-hidden>·</span>
+            <a href="/lagforslag" className="hover:text-foreground">
+              Alla lagförslag
+            </a>
+          </>
+        )}
+      </nav>
 
       <header className="max-w-3xl">
         <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-primary">
           <TopicTag topic={topic} />
-          {department?.name ?? "Regeringen"}
+          {department ? (
+            <a href={`/departement/${department.slug}`} className="hover:underline">
+              {department.name}
+            </a>
+          ) : (
+            "Regeringen"
+          )}
         </p>
         <h1 className="mt-3 text-[2.25rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">{headline}</h1>
         {headline !== title && <p className="mt-3 text-base text-muted-foreground">Officiell titel: {title}</p>}
-        {lead && (
-          <a href={`/minister/${lead.slug}`} className="group mt-6 inline-flex items-center gap-3">
-            <FaceStack people={departmentMinisters} max={3} size="md" />
-            <span className="text-sm text-muted-foreground">
-              Ansvarig: <span className="font-medium text-foreground group-hover:text-primary">{lead.fullName}</span>, {lead.roleTitle.toLowerCase()}
-              {departmentMinisters.length > 1 && ` m.fl.`}
-            </span>
-          </a>
+        {departmentMinisters.length > 0 && (
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {departmentMinisters.slice(0, 3).map((m) => (
+              <a
+                key={m.id}
+                href={`/minister/${m.slug}`}
+                className="group inline-flex items-center gap-2.5 rounded-full bg-surface py-1.5 pl-1.5 pr-4 transition hover:bg-black/[0.06]"
+              >
+                <Portrait name={m.fullName} url={m.portraitUrl} size="sm" />
+                <span className="text-sm">
+                  <span className="font-medium text-foreground group-hover:text-primary">{m.fullName}</span>
+                  <span className="text-muted-foreground"> · {m.roleTitle.toLowerCase()}</span>
+                </span>
+              </a>
+            ))}
+          </div>
         )}
       </header>
 
@@ -151,7 +217,7 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
           </div>
         ) : (
           <div>
-            <p className="text-sm text-muted-foreground">Senaste nytt</p>
+            <p className="text-sm text-muted-foreground">{latestIsFuture ? "Planerat beslut" : "Senaste nytt"}</p>
             <p className="mt-1 text-2xl font-semibold tracking-tight">{relativeDateSv(latestDate)}</p>
             <p className="text-sm text-muted-foreground">{formatDateSv(latestDate)}</p>
           </div>
@@ -190,16 +256,21 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         <div className="mt-8 grid gap-6 border-t border-border pt-6 md:grid-cols-2 md:gap-10">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Just nu</p>
-            <p className="mt-2 text-lg font-semibold">{STAGE_META[currentStage].now}</p>
-            {!done && (
+            <p className="mt-2 text-lg font-semibold">{nowText}</p>
+            {!done && !isFutureDate(currentSince) && (
               <p className="mt-1 text-sm text-muted-foreground">
                 I det här steget sedan {formatDateSv(currentSince)} ({durationSv(daysBetween(currentSince))})
+              </p>
+            )}
+            {!done && isFutureDate(currentSince) && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Planerat till {formatDateSv(currentSince)}
               </p>
             )}
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{done ? "Klart" : "Vad händer sen?"}</p>
-            <p className="mt-2 leading-relaxed text-foreground/90">{STAGE_NEXT[currentStage]}</p>
+            <p className="mt-2 leading-relaxed text-foreground/90">{nextText}</p>
           </div>
         </div>
       </section>
@@ -213,8 +284,8 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vad handlar det om?</p>
               <p className="mt-2 text-base leading-relaxed text-foreground">
                 {STAGE_META[currentStage].title === "Utredning"
-                  ? `En statlig utredning har tittat på frågan ”${title.toLowerCase()}” och lämnat förslag till regeringen.`
-                  : `Förslaget gäller ”${title.toLowerCase()}”.`}{" "}
+                  ? `En statlig utredning har tittat på frågan ”${title}” och lämnat förslag till regeringen.`
+                  : `Förslaget gäller ”${title}”.`}{" "}
                 En kort sammanfattning på vanlig svenska tas fram och visas här så snart den är klar.
               </p>
               {mainDoc && (
@@ -261,6 +332,10 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
             remarks={reviewRemarks}
             reviewDocs={reviewDocs}
           />
+
+          {votes.length > 0 && <VotingSection votes={votes} />}
+
+          {motions.length > 0 && <MotionsSection motions={motions} />}
 
           <section>
             <h2 className="text-xl font-semibold tracking-tight">Steg för steg</h2>
@@ -327,16 +402,83 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               })}
             </ol>
           </section>
+
+          {relatedQuestions.length > 0 && (
+            <section>
+              <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+                <MessageSquare className="h-5 w-5 text-primary" />
+                Debatt i riksdagen
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Skriftliga frågor och interpellationer som berör samma område.
+              </p>
+              <ol className="mt-5 divide-y divide-border border-y border-border">
+                {relatedQuestions.map((q) => (
+                  <li key={q.documentId} className="py-4">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-medium text-primary">{docTypeLabel(q.docType)}</span>
+                      {q.canonicalCode && <span>· {q.canonicalCode}</span>}
+                      <span>· {formatDateSv(q.submittedDate ?? q.publishedDate)}</span>
+                      {q.answeredDate ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">Besvarad</span>
+                      ) : (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Väntar på svar</span>
+                      )}
+                    </div>
+                    <a
+                      href={q.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-baseline gap-1 font-medium leading-snug text-foreground hover:text-primary"
+                    >
+                      <span>{q.title}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    </a>
+                    {q.addressedMinisterName && q.addressedMinisterSlug && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Till{" "}
+                        <a href={`/minister/${q.addressedMinisterSlug}`} className="font-medium text-foreground hover:text-primary hover:underline">
+                          {q.addressedMinisterName}
+                        </a>
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
 
-        <aside className="space-y-8">
+        <aside className="space-y-6">
           <div className="rounded-3xl bg-surface p-6 text-sm">
             <h2 className="font-semibold text-foreground">Fakta</h2>
             <dl className="mt-4 space-y-3">
-              <Fact label="Ansvarigt departement" value={department?.name ?? "—"} />
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Ansvarigt departement</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {department ? (
+                    <a href={`/departement/${department.slug}`} className="text-primary hover:underline">
+                      {department.name}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </div>
+              {committeeCode && (
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">Riksdagsutskott</dt>
+                  <dd className="text-right font-medium text-foreground">
+                    <a href={`/lagforslag?utskott=${encodeURIComponent(committeeCode)}`} className="text-primary hover:underline">
+                      {committeeName(committeeCode)}
+                    </a>
+                  </dd>
+                </div>
+              )}
               <Fact label="Första dokumentet" value={formatDateSv(startedDate)} />
               <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
-              {decidedDate && <Fact label="Riksdagen beslutade" value={formatDateSv(decidedDate)} />}
+              {decidedDate && <Fact label={isFutureDate(decidedDate) ? "Planerat beslut" : "Riksdagen beslutade"} value={formatDateSv(decidedDate)} />}
+              {riksdagOutcomeText && <Fact label="Utfall i riksdagen" value={riksdagOutcomeText} />}
               {inForceDate && <Fact label="Börjar gälla" value={formatDateSv(inForceDate)} />}
               {budgetImpactSek !== null && <Fact label="Budgetpåverkan" value={formatBudgetSek(budgetImpactSek)} />}
               {topic && <Fact label="Ämne" value={TOPIC_META[topic].label} />}
@@ -366,8 +508,55 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               </a>
             </p>
           </div>
+
+          {mentionedAgencies.length > 0 && (
+            <div className="rounded-3xl bg-surface p-6 text-sm">
+              <h2 className="flex items-center gap-2 font-semibold text-foreground">
+                <Building2 className="h-4 w-4 text-primary" />
+                Berörda myndigheter
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Myndigheter som nämns i förslaget. Klicka för att se fler förslag som berör dem.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {mentionedAgencies.map((ag) => (
+                  <a
+                    key={ag.id}
+                    href={`/lagforslag?q=${encodeURIComponent(ag.name)}`}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition hover:bg-primary hover:text-primary-foreground"
+                  >
+                    {ag.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
       </div>
+
+      {relatedCases.length > 0 && (
+        <section className="border-t border-border pt-12">
+          <div className="flex items-baseline justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">Fler förslag inom samma område</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {topic ? `Andra lagförslag inom ${TOPIC_META[topic].label.toLowerCase()}.` : "Andra förslag från samma departement."}
+              </p>
+            </div>
+            <a
+              href={topic ? `/lagforslag?amne=${topic}` : department ? `/departement/${department.slug}` : "/lagforslag"}
+              className="shrink-0 text-sm font-medium text-primary hover:underline"
+            >
+              Visa alla →
+            </a>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {relatedCases.map((c) => (
+              <CaseCard key={c.id} item={c} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -467,6 +656,138 @@ function ReviewSection({
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+function VotingSection({ votes }: { votes: VotePoint[] }) {
+  return (
+    <section className="rounded-3xl bg-surface p-6 sm:p-8">
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <Vote className="h-5 w-5 text-primary" />
+        Så röstade partierna i riksdagen
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Resultat från riksdagens voteringar för det här ärendet.
+      </p>
+      <div className="mt-6 space-y-6">
+        {votes.slice(0, 4).map((v) => {
+          const cast = Math.max(1, v.totalYes + v.totalNo + v.totalAbstain);
+          const yesPct = (v.totalYes / cast) * 100;
+          const noPct = (v.totalNo / cast) * 100;
+          const absPct = (v.totalAbstain / cast) * 100;
+          const yesParties = v.parties.filter((p) => p.party !== "-" && p.yes > p.no && p.yes >= p.abstain);
+          const noParties = v.parties.filter((p) => p.party !== "-" && p.no > p.yes && p.no >= p.abstain);
+          const absParties = v.parties.filter((p) => p.party !== "-" && p.abstain > p.yes && p.abstain > p.no);
+          return (
+            <div key={`${v.point}-${v.title}`} className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-semibold text-foreground">
+                  {v.point ? `Punkt ${v.point}: ` : ""}
+                  {v.title || "Omröstning i kammaren"}
+                </p>
+                <p className="text-xs font-medium tabular-nums text-muted-foreground">
+                  <span className="text-emerald-700">{v.totalYes} ja</span> ·{" "}
+                  <span className="text-rose-700">{v.totalNo} nej</span>
+                  {v.totalAbstain > 0 && <> · {v.totalAbstain} avstår</>}
+                </p>
+              </div>
+              {v.caption && <p className="mt-1 text-xs text-muted-foreground">{v.caption}</p>}
+
+              <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-border/60" role="img" aria-label={`${v.totalYes} ja, ${v.totalNo} nej, ${v.totalAbstain} avstår`}>
+                {yesPct > 0 && <span className="bg-emerald-500" style={{ width: `${yesPct}%` }} />}
+                {noPct > 0 && <span className="bg-rose-500" style={{ width: `${noPct}%` }} />}
+                {absPct > 0 && <span className="bg-zinc-400" style={{ width: `${absPct}%` }} />}
+              </div>
+
+              <div className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
+                {yesParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-emerald-700">Röstade ja</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {yesParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.yes} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {noParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-rose-700">Röstade nej</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {noParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.no} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {absParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-muted-foreground">Avstod</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {absParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.abstain} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function PartyVotePill({ party, count }: { party: string; count: number }) {
+  return (
+    <span
+      title={PARTY_NAMES[party] ?? party}
+      className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 font-medium text-foreground tabular-nums"
+    >
+      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: partyColor(party) }} />
+      {party}
+      <span className="text-muted-foreground">{count}</span>
+    </span>
+  );
+}
+
+function MotionsSection({ motions }: { motions: FollowUpMotion[] }) {
+  return (
+    <section>
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <FileText className="h-5 w-5 text-primary" />
+        Motförslag och motioner ({motions.length})
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Motioner från riksdagsledamöter som behandlas i samma ärende.
+      </p>
+      <ol className="mt-5 divide-y divide-border border-y border-border">
+        {motions.slice(0, 10).map((m) => (
+          <li key={m.dokId} className="py-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{m.code}</span>
+              {m.party && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 font-medium text-foreground">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: partyColor(m.party) }} />
+                  {PARTY_NAMES[m.party] ?? m.party}
+                </span>
+              )}
+              {m.subtitle && <span>· {m.subtitle}</span>}
+            </div>
+            <a
+              href={m.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-baseline gap-1 font-medium leading-snug text-foreground hover:text-primary"
+            >
+              <span>{m.title || m.code}</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            </a>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

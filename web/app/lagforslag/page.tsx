@@ -1,4 +1,5 @@
 // "/lagforslag": every tracked proposal, searchable and filterable by step and department.
+import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { api, navigate, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ import {
   AFFECTED_GROUP_ORDER,
   STAGE_META,
   STAGE_ORDER,
+  committeeName,
   formatBudgetSek,
   isAffectedGroup,
   isDecided,
@@ -22,6 +24,7 @@ type Show = "alla" | "pagang" | "beslutade" | "snart";
 const SHOWS: Show[] = ["alla", "pagang", "beslutade", "snart"];
 type BudgetFilter = "" | "med" | "kostnad" | "besparing";
 const BUDGET_FILTERS: BudgetFilter[] = ["", "med", "kostnad", "besparing"];
+const PAGE_SIZE = 30;
 
 function setParams(current: Record<string, string | undefined>, updates: Record<string, string | null>) {
   const next = new URLSearchParams();
@@ -62,20 +65,32 @@ export default function CasesPage({ searchParams }: PageProps) {
   const budget: BudgetFilter = BUDGET_FILTERS.includes((searchParams.budget ?? "") as BudgetFilter)
     ? ((searchParams.budget ?? "") as BudgetFilter)
     : "";
+  const committee = searchParams.utskott ?? "";
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [q, show, topic, stage, dep, committee, group, budget]);
+
+  const matchesShow = (c: (typeof cases)[number]) => {
+    if (show === "pagang" && isDecided(c.currentStage)) return false;
+    if (show === "beslutade" && !isDecided(c.currentStage)) return false;
+    if (show === "snart" && !(c.inForceDate && c.inForceDate >= today)) return false;
+    return true;
+  };
 
   const needle = normalizeSearch(q.trim());
   const filtered = cases
     .filter((c) => {
       if (stage && c.currentStage !== stage) return false;
-      if (show === "pagang" && isDecided(c.currentStage)) return false;
-      if (show === "beslutade" && !isDecided(c.currentStage)) return false;
-      if (show === "snart" && !(c.inForceDate && c.inForceDate >= today)) return false;
+      if (!matchesShow(c)) return false;
       if (topic && c.topic !== topic) return false;
       if (dep && c.departmentCode !== dep) return false;
       if (group && !c.affectedGroups.includes(group)) return false;
       if (budget === "med" && c.budgetImpactSek === null) return false;
       if (budget === "kostnad" && !(c.budgetImpactSek !== null && c.budgetImpactSek < 0)) return false;
       if (budget === "besparing" && !(c.budgetImpactSek !== null && c.budgetImpactSek > 0)) return false;
+      if (committee && c.committeeCode !== committee) return false;
       if (needle) {
         const hay = normalizeSearch(
           [
@@ -99,17 +114,21 @@ export default function CasesPage({ searchParams }: PageProps) {
       show === "snart" ? a.inForceDate!.localeCompare(b.inForceDate!) : b.latestDate.localeCompare(a.latestDate),
     );
 
-  const hasFilter = Boolean(q || stage || dep || topic || group || budget || show !== "alla");
+  const hasFilter = Boolean(q || stage || dep || topic || committee || group || budget || show !== "alla");
   const topicCounts = new Map<string, number>();
   const groupCounts = new Map<string, number>();
   let casesWithBudget = 0;
   for (const c of cases) {
-    if (c.topic) topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+    if (c.topic && matchesShow(c)) {
+      topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+    }
     for (const g of c.affectedGroups) groupCounts.set(g, (groupCounts.get(g) ?? 0) + 1);
     if (c.budgetImpactSek !== null) casesWithBudget += 1;
   }
   const filteredWithBudget = filtered.filter((c) => c.budgetImpactSek !== null);
   const netBudgetSek = filteredWithBudget.reduce((sum, c) => sum + (c.budgetImpactSek ?? 0), 0);
+  const visible = filtered.slice(0, visibleCount);
+  const remaining = filtered.length - visible.length;
 
   return (
     <div className="space-y-10">
@@ -252,6 +271,24 @@ export default function CasesPage({ searchParams }: PageProps) {
         </div>
       )}
 
+      {committee && (
+        <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 text-sm">
+          <div>
+            <p className="font-medium text-foreground">
+              Utskott: {committeeName(committee)} ({committee})
+            </p>
+            <p className="mt-1 text-muted-foreground">Visar förslag som har beretts i detta riksdagsutskott.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setParams(searchParams, { utskott: null })}
+            className="shrink-0 text-sm font-medium text-primary hover:underline"
+          >
+            Visa alla utskott
+          </button>
+        </div>
+      )}
+
       {show === "snart" && (
         <div className="rounded-2xl bg-surface p-5 text-sm">
           <p className="font-medium text-foreground">Nya regler som börjar gälla</p>
@@ -264,11 +301,24 @@ export default function CasesPage({ searchParams }: PageProps) {
       {filtered.length === 0 ? (
         <EmptyState>Inga förslag matchar. Prova ett annat ord eller rensa filtren.</EmptyState>
       ) : (
-        <ol className="divide-y divide-border border-y border-border">
-          {filtered.map((c) => (
-            <CaseRow key={c.id} item={c} hideTopic={Boolean(topic)} />
-          ))}
-        </ol>
+        <div className="space-y-6">
+          <ol className="divide-y divide-border border-y border-border">
+            {visible.map((c) => (
+              <CaseRow key={c.id} item={c} hideTopic={Boolean(topic)} />
+            ))}
+          </ol>
+          {remaining > 0 && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+                className="rounded-full bg-surface px-6 py-3 text-sm font-medium text-foreground transition hover:bg-black/[0.07]"
+              >
+                Visa fler ({remaining} kvar)
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

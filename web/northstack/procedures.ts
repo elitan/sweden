@@ -2,6 +2,8 @@
 import type { CaseDetailInput } from "./types/CaseDetailInput";
 import type { CaseDetailOutput } from "./types/CaseDetailOutput";
 import type { CasesOutput } from "./types/CasesOutput";
+import type { DepartmentDetailInput } from "./types/DepartmentDetailInput";
+import type { DepartmentDetailOutput } from "./types/DepartmentDetailOutput";
 import type { ListSyncRunsOutput } from "./types/ListSyncRunsOutput";
 import type { MinisterDetailInput } from "./types/MinisterDetailInput";
 import type { MinisterDetailOutput } from "./types/MinisterDetailOutput";
@@ -15,6 +17,7 @@ import type { TriggerSyncOutput } from "./types/TriggerSyncOutput";
 export type Procedures = {
   "gov.caseDetail": { kind: "query"; input: CaseDetailInput; output: CaseDetailOutput };
   "gov.cases": { kind: "query"; input: null; output: CasesOutput };
+  "gov.departmentDetail": { kind: "query"; input: DepartmentDetailInput; output: DepartmentDetailOutput };
   "gov.ministerDetail": { kind: "query"; input: MinisterDetailInput; output: MinisterDetailOutput };
   "gov.orgChart": { kind: "query"; input: null; output: OrgChartOutput };
   "gov.overview": { kind: "query"; input: null; output: OverviewOutput };

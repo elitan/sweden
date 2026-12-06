@@ -55,6 +55,8 @@ pub struct IngestedDocument {
     pub source_system: DocumentSourceSystem,
     pub source_url: String,
     pub summary_excerpt: Option<String>,
+    pub party_votes_json: Option<serde_json::Value>,
+    pub motions_json: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Default)]

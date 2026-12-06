@@ -2,7 +2,7 @@
 import type { FeaturedCaseItem } from "northstack";
 import { CalendarClock, Coins } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { AFFECTED_GROUP_META, formatBudgetSek, formatDateSv, relativeDateSv, shortDepartmentName } from "./labels";
+import { AFFECTED_GROUP_META, formatBudgetSek, formatDateSv, latestDateLabelSv, shortDepartmentName } from "./labels";
 import { TopicTag } from "./topics";
 import { Portrait, StageDots, StageText } from "./ui";
 
@@ -90,7 +90,7 @@ export function CaseRow({ item: c, hideTopic = false }: { item: FeaturedCaseItem
             <BudgetBadge sek={c.budgetImpactSek} />
             <span>
               {c.departmentName ? shortDepartmentName(c.departmentName) : "Regeringen"}
-              {c.primaryCode && ` · ${c.primaryCode}`} · Senast {relativeDateSv(c.latestDate).toLowerCase()}
+              {c.primaryCode && ` · ${c.primaryCode}`} · {latestDateLabelSv(c.latestDate)}
             </span>
             <InForceNote date={c.inForceDate} />
           </p>

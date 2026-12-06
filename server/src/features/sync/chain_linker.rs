@@ -562,6 +562,39 @@ pub fn build_chains(
         }
     }
 
+    // 5. Merge Prop + Bet pairs that share the exact same normalized title within 180 days
+    // (covers planned committee reports before Riksdagen publishes explicit `dokreferens` edges).
+    let mut props_by_title: HashMap<String, Vec<usize>> = HashMap::new();
+    for (idx, doc) in leg_docs.iter().enumerate() {
+        if doc.doc_type == DocumentDocType::Prop {
+            let norm = doc.title.trim().to_lowercase();
+            if norm.len() >= 18 {
+                props_by_title.entry(norm).or_default().push(idx);
+            }
+        }
+    }
+    for (idx, doc) in leg_docs.iter().enumerate() {
+        if doc.doc_type == DocumentDocType::Bet {
+            let norm = doc.title.trim().to_lowercase();
+            if let Some(prop_indices) = props_by_title.get(&norm) {
+                for &prop_idx in prop_indices {
+                    let prop = leg_docs[prop_idx];
+                    if (doc.published_date - prop.published_date).num_days().abs() <= 180 {
+                        uf.union(idx, prop_idx);
+                        provenance.entry(idx).or_insert((
+                            ChainDocumentLinkSource::RegexCitation,
+                            prop.canonical_code.clone(),
+                        ));
+                        provenance.entry(prop_idx).or_insert((
+                            ChainDocumentLinkSource::RegexCitation,
+                            doc.canonical_code.clone(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
     // Group connected components deterministically
     let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for idx in 0..leg_docs.len() {

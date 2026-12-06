@@ -206,6 +206,8 @@ async fn opper_batch_lifecycle_dedupes_in_flight_and_applies_paginated_results()
                 source_system: DocumentSourceSystem::Riksdagen,
                 source_url: "https://data.riksdagen.se/dokument/test",
                 summary_excerpt: None,
+                party_votes_json: None,
+                motions_json: None,
             },
         )
         .await

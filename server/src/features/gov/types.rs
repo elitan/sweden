@@ -207,6 +207,8 @@ pub struct FeaturedCaseItem {
     pub budget_impact_summary: Option<String>,
     /// Canonical groups mainly affected ("Vem påverkas"), for filtering.
     pub affected_groups: Vec<AffectedGroup>,
+    /// Riksdag committee code (e.g. "CU", "FiU") if a committee report is part of the chain.
+    pub committee_code: Option<String>,
 }
 
 /// "Den senaste veckan" in numbers, for the top of `/`.
@@ -437,6 +439,35 @@ pub struct ChangelogEntry {
     pub outcome: Option<FrictionLevel>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ParliamentQuestionItem {
+    pub document_id: Uuid,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub submitted_date: Option<NaiveDate>,
+    pub answered_date: Option<NaiveDate>,
+    /// Calendar days between submission and answer (or days waiting so far if unanswered).
+    pub wait_days: Option<i64>,
+    pub source_url: String,
+    pub addressed_minister_name: Option<String>,
+    pub addressed_minister_slug: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionedAgencyRef {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub department_slug: Option<String>,
+    pub department_name: Option<String>,
+    pub source_url: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MinisterDetailOutput {
@@ -450,6 +481,28 @@ pub struct MinisterDetailOutput {
     pub department_kpis: DepartmentKpiBundle,
     pub personal_answer_sla: AnswerSlaMetrics,
     pub active_chains: Vec<PipelineChainItem>,
+    pub changelog: Vec<ChangelogEntry>,
+    pub questions: Vec<ParliamentQuestionItem>,
+}
+
+// --- Department Detail (/departement/[slug]) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentDetailInput {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentDetailOutput {
+    pub department: Department,
+    pub ministers: Vec<MinisterBadge>,
+    pub political_staff: Vec<PoliticalStaffMember>,
+    pub agencies: Vec<OrgAgencyItem>,
+    pub kpis: DepartmentKpiBundle,
+    pub active_chains: Vec<PipelineChainItem>,
+    pub recent_questions: Vec<ParliamentQuestionItem>,
     pub changelog: Vec<ChangelogEntry>,
 }
 
@@ -483,6 +536,41 @@ pub struct CaseTimelineDocument {
     pub enrichment: Option<EnrichmentSummary>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyVoteRow {
+    pub party: String,
+    pub yes: i64,
+    pub no: i64,
+    pub abstain: i64,
+    pub absent: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct VotePoint {
+    pub point: String,
+    pub title: String,
+    pub decision_type: String,
+    pub caption: Option<String>,
+    pub parties: Vec<PartyVoteRow>,
+    pub total_yes: i64,
+    pub total_no: i64,
+    pub total_abstain: i64,
+    pub total_absent: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpMotion {
+    pub dok_id: String,
+    pub code: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub party: Option<String>,
+    pub source_url: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CaseDetailOutput {
@@ -506,6 +594,12 @@ pub struct CaseDetailOutput {
     pub budget_impact_summary: Option<String>,
     pub affected_groups: Vec<AffectedGroup>,
     pub review_remarks: Vec<ReviewRemarkItem>,
+    pub committee_code: Option<String>,
+    pub mentioned_agencies: Vec<MentionedAgencyRef>,
+    pub related_questions: Vec<ParliamentQuestionItem>,
+    pub related_cases: Vec<FeaturedCaseItem>,
+    pub votes: Vec<VotePoint>,
+    pub motions: Vec<FollowUpMotion>,
 }
 
 // --- Status Page (/status) ---

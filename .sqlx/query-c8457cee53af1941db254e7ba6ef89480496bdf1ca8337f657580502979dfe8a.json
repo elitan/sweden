@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,\n                  d.published_date, d.submitted_date, d.answered_date, d.source_url,\n                  p.full_name AS \"addressed_minister_name: String\",\n                  p.slug AS \"addressed_minister_slug: String\"\n           FROM documents d\n           LEFT JOIN people p ON p.id = d.addressed_person_id\n           WHERE d.department_id = $1 AND d.doc_type IN ('fr', 'ip')\n           ORDER BY COALESCE(d.submitted_date, d.published_date) DESC, d.id DESC\n           LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "name": "document_id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "published_date",
+        "ordinal": 4,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_date"
+          }
+        }
+      },
+      {
+        "name": "submitted_date",
+        "ordinal": 5,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "submitted_date"
+          }
+        }
+      },
+      {
+        "name": "answered_date",
+        "ordinal": 6,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "answered_date"
+          }
+        }
+      },
+      {
+        "name": "source_url",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "name": "addressed_minister_name: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "full_name"
+          }
+        }
+      },
+      {
+        "name": "addressed_minister_slug: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "slug"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "c8457cee53af1941db254e7ba6ef89480496bdf1ca8337f657580502979dfe8a"
+}

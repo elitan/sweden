@@ -29,4 +29,8 @@ budgetImpactSummary: string | null,
 /**
  * Canonical groups mainly affected ("Vem påverkas"), for filtering.
  */
-affectedGroups: Array<AffectedGroup>, };
+affectedGroups: Array<AffectedGroup>, 
+/**
+ * Riksdag committee code (e.g. "CU", "FiU") if a committee report is part of the chain.
+ */
+committeeCode: string | null, };
