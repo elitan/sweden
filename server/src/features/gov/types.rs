@@ -200,6 +200,8 @@ pub struct FeaturedCaseItem {
     pub topic: Option<DocumentEnrichmentTopic>,
     /// When the rules take effect, if a summarized document in the chain says so.
     pub in_force_date: Option<NaiveDate>,
+    /// Riksdag committee code (e.g. "CU", "FiU") if a committee report is part of the chain.
+    pub committee_code: Option<String>,
 }
 
 /// "Den senaste veckan" in numbers, for the top of `/`.
@@ -413,6 +415,35 @@ pub struct ChangelogEntry {
     pub outcome: Option<FrictionLevel>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ParliamentQuestionItem {
+    pub document_id: Uuid,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub submitted_date: Option<NaiveDate>,
+    pub answered_date: Option<NaiveDate>,
+    /// Calendar days between submission and answer (or days waiting so far if unanswered).
+    pub wait_days: Option<i64>,
+    pub source_url: String,
+    pub addressed_minister_name: Option<String>,
+    pub addressed_minister_slug: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionedAgencyRef {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub department_slug: Option<String>,
+    pub department_name: Option<String>,
+    pub source_url: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MinisterDetailOutput {
@@ -426,6 +457,28 @@ pub struct MinisterDetailOutput {
     pub department_kpis: DepartmentKpiBundle,
     pub personal_answer_sla: AnswerSlaMetrics,
     pub active_chains: Vec<PipelineChainItem>,
+    pub changelog: Vec<ChangelogEntry>,
+    pub questions: Vec<ParliamentQuestionItem>,
+}
+
+// --- Department Detail (/departement/[slug]) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentDetailInput {
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DepartmentDetailOutput {
+    pub department: Department,
+    pub ministers: Vec<MinisterBadge>,
+    pub political_staff: Vec<PoliticalStaffMember>,
+    pub agencies: Vec<OrgAgencyItem>,
+    pub kpis: DepartmentKpiBundle,
+    pub active_chains: Vec<PipelineChainItem>,
+    pub recent_questions: Vec<ParliamentQuestionItem>,
     pub changelog: Vec<ChangelogEntry>,
 }
 
@@ -478,6 +531,10 @@ pub struct CaseDetailOutput {
     pub timeline: Vec<CaseTimelineDocument>,
     pub topic: Option<DocumentEnrichmentTopic>,
     pub in_force_date: Option<NaiveDate>,
+    pub committee_code: Option<String>,
+    pub mentioned_agencies: Vec<MentionedAgencyRef>,
+    pub related_questions: Vec<ParliamentQuestionItem>,
+    pub related_cases: Vec<FeaturedCaseItem>,
 }
 
 // --- Status Page (/status) ---

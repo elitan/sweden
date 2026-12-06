@@ -1,11 +1,13 @@
 // "/arende/:slug": one proposal, explained step by step – where it is, how long it has taken, what happens next.
-import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Building2, Check, MessageSquare } from "lucide-react";
 import { api, type CaseTimelineDocument, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
+import { CaseCard } from "../../components/cases";
 import {
   STAGE_META,
   STAGE_NEXT,
   STAGE_ORDER,
+  committeeName,
   daysBetween,
   docTypeLabel,
   documentSentence,
@@ -19,7 +21,7 @@ import {
   type StageKey,
 } from "../../components/labels";
 import { TOPIC_META, TopicTag } from "../../components/topics";
-import { FaceStack, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
+import { Portrait, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
 
 /** A short, human excerpt (e.g. a report's subtitle), skipping raw text dumps that just repeat the title. */
 function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | null {
@@ -31,7 +33,23 @@ function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | n
 
 export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) {
   const data = api.gov.caseDetail.useQuery({ slug: params.slug });
-  const { title, currentStage, startedDate, latestDate, decidedDate, department, departmentMinisters, leadEnrichment, timeline, topic, inForceDate } = data;
+  const {
+    title,
+    currentStage,
+    startedDate,
+    latestDate,
+    decidedDate,
+    department,
+    departmentMinisters,
+    leadEnrichment,
+    timeline,
+    topic,
+    inForceDate,
+    committeeCode,
+    mentionedAgencies,
+    relatedQuestions,
+    relatedCases,
+  } = data;
 
   const currentIdx = stageIndex(currentStage);
   const done = currentStage === "sfs";
@@ -69,7 +87,6 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
   const betDoc = [...timeline].reverse().find((d) => d.docType === "bet");
   const summarySource =
     timeline.find((d) => d.enrichment && leadEnrichment && d.enrichment.headline === leadEnrichment.headline)?.sourceUrl ?? mainDoc?.sourceUrl;
-  const lead = departmentMinisters[0];
   const latestIsFuture = isFutureDate(latestDate);
   const betIsFuture = currentStage === "bet" && (!decidedDate || isFutureDate(decidedDate));
 
@@ -116,18 +133,32 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
       <header className="max-w-3xl">
         <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-primary">
           <TopicTag topic={topic} />
-          {department?.name ?? "Regeringen"}
+          {department ? (
+            <a href={`/departement/${department.slug}`} className="hover:underline">
+              {department.name}
+            </a>
+          ) : (
+            "Regeringen"
+          )}
         </p>
         <h1 className="mt-3 text-[2.25rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">{headline}</h1>
         {headline !== title && <p className="mt-3 text-base text-muted-foreground">Officiell titel: {title}</p>}
-        {lead && (
-          <a href={`/minister/${lead.slug}`} className="group mt-6 inline-flex items-center gap-3">
-            <FaceStack people={departmentMinisters} max={3} size="md" />
-            <span className="text-sm text-muted-foreground">
-              Ansvarig: <span className="font-medium text-foreground group-hover:text-primary">{lead.fullName}</span>, {lead.roleTitle.toLowerCase()}
-              {departmentMinisters.length > 1 && ` m.fl.`}
-            </span>
-          </a>
+        {departmentMinisters.length > 0 && (
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {departmentMinisters.slice(0, 3).map((m) => (
+              <a
+                key={m.id}
+                href={`/minister/${m.slug}`}
+                className="group inline-flex items-center gap-2.5 rounded-full bg-surface py-1.5 pl-1.5 pr-4 transition hover:bg-black/[0.06]"
+              >
+                <Portrait name={m.fullName} url={m.portraitUrl} size="sm" />
+                <span className="text-sm">
+                  <span className="font-medium text-foreground group-hover:text-primary">{m.fullName}</span>
+                  <span className="text-muted-foreground"> · {m.roleTitle.toLowerCase()}</span>
+                </span>
+              </a>
+            ))}
+          </div>
         )}
       </header>
 
@@ -298,13 +329,79 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               })}
             </ol>
           </section>
+
+          {relatedQuestions.length > 0 && (
+            <section>
+              <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+                <MessageSquare className="h-5 w-5 text-primary" />
+                Debatt i riksdagen
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Skriftliga frågor och interpellationer som berör samma område.
+              </p>
+              <ol className="mt-5 divide-y divide-border border-y border-border">
+                {relatedQuestions.map((q) => (
+                  <li key={q.documentId} className="py-4">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-medium text-primary">{docTypeLabel(q.docType)}</span>
+                      {q.canonicalCode && <span>· {q.canonicalCode}</span>}
+                      <span>· {formatDateSv(q.submittedDate ?? q.publishedDate)}</span>
+                      {q.answeredDate ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">Besvarad</span>
+                      ) : (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Väntar på svar</span>
+                      )}
+                    </div>
+                    <a
+                      href={q.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-baseline gap-1 font-medium leading-snug text-foreground hover:text-primary"
+                    >
+                      <span>{q.title}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    </a>
+                    {q.addressedMinisterName && q.addressedMinisterSlug && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Till{" "}
+                        <a href={`/minister/${q.addressedMinisterSlug}`} className="font-medium text-foreground hover:text-primary hover:underline">
+                          {q.addressedMinisterName}
+                        </a>
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
 
-        <aside className="space-y-8">
+        <aside className="space-y-6">
           <div className="rounded-3xl bg-surface p-6 text-sm">
             <h2 className="font-semibold text-foreground">Fakta</h2>
             <dl className="mt-4 space-y-3">
-              <Fact label="Ansvarigt departement" value={department?.name ?? "—"} />
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Ansvarigt departement</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {department ? (
+                    <a href={`/departement/${department.slug}`} className="text-primary hover:underline">
+                      {department.name}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </div>
+              {committeeCode && (
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">Riksdagsutskott</dt>
+                  <dd className="text-right font-medium text-foreground">
+                    <a href={`/lagforslag?utskott=${encodeURIComponent(committeeCode)}`} className="text-primary hover:underline">
+                      {committeeName(committeeCode)}
+                    </a>
+                  </dd>
+                </div>
+              )}
               <Fact label="Första dokumentet" value={formatDateSv(startedDate)} />
               <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
               {decidedDate && <Fact label={isFutureDate(decidedDate) ? "Planerat beslut" : "Riksdagen beslutade"} value={formatDateSv(decidedDate)} />}
@@ -321,8 +418,55 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               </a>
             </p>
           </div>
+
+          {mentionedAgencies.length > 0 && (
+            <div className="rounded-3xl bg-surface p-6 text-sm">
+              <h2 className="flex items-center gap-2 font-semibold text-foreground">
+                <Building2 className="h-4 w-4 text-primary" />
+                Berörda myndigheter
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Myndigheter som nämns i förslaget. Klicka för att se fler förslag som berör dem.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {mentionedAgencies.map((ag) => (
+                  <a
+                    key={ag.id}
+                    href={`/lagforslag?q=${encodeURIComponent(ag.name)}`}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition hover:bg-primary hover:text-primary-foreground"
+                  >
+                    {ag.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
       </div>
+
+      {relatedCases.length > 0 && (
+        <section className="border-t border-border pt-12">
+          <div className="flex items-baseline justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">Fler förslag inom samma område</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {topic ? `Andra lagförslag inom ${TOPIC_META[topic].label.toLowerCase()}.` : "Andra förslag från samma departement."}
+              </p>
+            </div>
+            <a
+              href={topic ? `/lagforslag?amne=${topic}` : department ? `/departement/${department.slug}` : "/lagforslag"}
+              className="shrink-0 text-sm font-medium text-primary hover:underline"
+            >
+              Visa alla →
+            </a>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {relatedCases.map((c) => (
+              <CaseCard key={c.id} item={c} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

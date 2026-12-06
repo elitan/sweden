@@ -16,4 +16,8 @@ topic: DocumentEnrichmentTopic | null,
 /**
  * When the rules take effect, if a summarized document in the chain says so.
  */
-inForceDate: string | null, };
+inForceDate: string | null, 
+/**
+ * Riksdag committee code (e.g. "CU", "FiU") if a committee report is part of the chain.
+ */
+committeeCode: string | null, };

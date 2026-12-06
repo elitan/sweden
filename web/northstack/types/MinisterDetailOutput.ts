@@ -4,9 +4,10 @@ import type { ChangelogEntry } from "./ChangelogEntry";
 import type { Department } from "./Department";
 import type { DepartmentKpiBundle } from "./DepartmentKpiBundle";
 import type { MinisterBadge } from "./MinisterBadge";
+import type { ParliamentQuestionItem } from "./ParliamentQuestionItem";
 import type { Person } from "./Person";
 import type { PipelineChainItem } from "./PipelineChainItem";
 import type { PoliticalStaffMember } from "./PoliticalStaffMember";
 import type { TenureHistoryItem } from "./TenureHistoryItem";
 
-export type MinisterDetailOutput = { person: Person, currentTenure: TenureHistoryItem | null, tenureHistory: Array<TenureHistoryItem>, department: Department | null, departmentMinisters: Array<MinisterBadge>, politicalStaff: Array<PoliticalStaffMember>, agencyCount: number, departmentKpis: DepartmentKpiBundle, personalAnswerSla: AnswerSlaMetrics, activeChains: Array<PipelineChainItem>, changelog: Array<ChangelogEntry>, };
+export type MinisterDetailOutput = { person: Person, currentTenure: TenureHistoryItem | null, tenureHistory: Array<TenureHistoryItem>, department: Department | null, departmentMinisters: Array<MinisterBadge>, politicalStaff: Array<PoliticalStaffMember>, agencyCount: number, departmentKpis: DepartmentKpiBundle, personalAnswerSla: AnswerSlaMetrics, activeChains: Array<PipelineChainItem>, changelog: Array<ChangelogEntry>, questions: Array<ParliamentQuestionItem>, };

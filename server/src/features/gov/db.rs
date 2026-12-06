@@ -528,6 +528,7 @@ pub struct FeaturedCaseRow {
     pub ai_impacts_json: Option<serde_json::Value>,
     pub topic: Option<DocumentEnrichmentTopic>,
     pub in_force_date: Option<NaiveDate>,
+    pub committee_code: Option<String>,
 }
 
 /// Legislative chains with their best summary: current prompt version first, then the most
@@ -578,7 +579,12 @@ pub async fn list_featured_cases(
                   lead.summary AS "ai_summary: String",
                   lead.impacts_json AS "ai_impacts_json: serde_json::Value",
                   lead.topic AS "topic: DocumentEnrichmentTopic",
-                  force.in_force_date AS "in_force_date: NaiveDate"
+                  force.in_force_date AS "in_force_date: NaiveDate",
+                  (SELECT d.committee_code FROM chain_documents cd
+                   JOIN documents d ON d.id = cd.document_id
+                   WHERE cd.chain_id = c.id AND d.committee_code IS NOT NULL
+                   ORDER BY d.published_date DESC, d.id DESC
+                   LIMIT 1) AS "committee_code: String"
            FROM legislative_chains c
            LEFT JOIN departments dept ON dept.id = c.department_id
            LEFT JOIN ranked lead ON lead.chain_id = c.id AND lead.rn = 1
@@ -664,5 +670,116 @@ pub async fn fetch_status_counts(db: &SqlitePool) -> sqlx::Result<StatusCountsRo
         pv,
     )
     .fetch_one(db)
+    .await
+}
+
+pub struct QuestionRow {
+    pub document_id: Uuid,
+    pub doc_type: DocumentDocType,
+    pub canonical_code: Option<String>,
+    pub title: String,
+    pub published_date: NaiveDate,
+    pub submitted_date: Option<NaiveDate>,
+    pub answered_date: Option<NaiveDate>,
+    pub source_url: String,
+    pub addressed_minister_name: Option<String>,
+    pub addressed_minister_slug: Option<String>,
+}
+
+pub async fn list_questions_for_person(
+    db: &SqlitePool,
+    person_id: Uuid,
+    limit: i64,
+) -> sqlx::Result<Vec<QuestionRow>> {
+    sqlx::query_as!(
+        QuestionRow,
+        r#"SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,
+                  d.published_date, d.submitted_date, d.answered_date, d.source_url,
+                  p.full_name AS "addressed_minister_name: String",
+                  p.slug AS "addressed_minister_slug: String"
+           FROM documents d
+           LEFT JOIN people p ON p.id = d.addressed_person_id
+           WHERE d.addressed_person_id = $1 AND d.doc_type IN ('fr', 'ip')
+           ORDER BY (d.answered_date IS NULL) DESC, COALESCE(d.submitted_date, d.published_date) DESC, d.id DESC
+           LIMIT $2"#,
+        person_id,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_questions_for_department(
+    db: &SqlitePool,
+    department_id: Uuid,
+    limit: i64,
+) -> sqlx::Result<Vec<QuestionRow>> {
+    sqlx::query_as!(
+        QuestionRow,
+        r#"SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,
+                  d.published_date, d.submitted_date, d.answered_date, d.source_url,
+                  p.full_name AS "addressed_minister_name: String",
+                  p.slug AS "addressed_minister_slug: String"
+           FROM documents d
+           LEFT JOIN people p ON p.id = d.addressed_person_id
+           WHERE d.department_id = $1 AND d.doc_type IN ('fr', 'ip')
+           ORDER BY COALESCE(d.submitted_date, d.published_date) DESC, d.id DESC
+           LIMIT $2"#,
+        department_id,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn get_department_by_slug(
+    db: &SqlitePool,
+    slug: &str,
+) -> sqlx::Result<Option<Department>> {
+    sqlx::query_as!(
+        Department,
+        "SELECT * FROM departments WHERE slug = $1",
+        slug,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn list_agencies_for_department(
+    db: &SqlitePool,
+    department_id: Uuid,
+) -> sqlx::Result<Vec<Agency>> {
+    sqlx::query_as!(
+        Agency,
+        "SELECT * FROM agencies WHERE department_id = $1 ORDER BY name ASC",
+        department_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub struct AgencyWithDeptRow {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub short_name: Option<String>,
+    pub source_url: String,
+    pub department_slug: Option<String>,
+    pub department_name: Option<String>,
+}
+
+pub async fn list_agencies_with_department(
+    db: &SqlitePool,
+) -> sqlx::Result<Vec<AgencyWithDeptRow>> {
+    sqlx::query_as!(
+        AgencyWithDeptRow,
+        r#"SELECT a.id, a.slug, a.name, a.short_name, a.source_url,
+                  d.slug AS "department_slug: String",
+                  d.name AS "department_name: String"
+           FROM agencies a
+           LEFT JOIN departments d ON d.id = a.department_id
+           ORDER BY length(a.name) DESC"#
+    )
+    .fetch_all(db)
     .await
 }

@@ -263,6 +263,29 @@ export function shortDepartmentName(name: string): string {
   return name;
 }
 
+export const COMMITTEE_NAMES: Record<string, string> = {
+  AU: "Arbetsmarknadsutskottet",
+  CU: "Civilutskottet",
+  FiU: "Finansutskottet",
+  FöU: "Försvarsutskottet",
+  JuU: "Justitieutskottet",
+  KrU: "Kulturutskottet",
+  KU: "Konstitutionsutskottet",
+  MJU: "Miljö- och jordbruksutskottet",
+  NU: "Näringsutskottet",
+  SfU: "Socialförsäkringsutskottet",
+  SkU: "Skatteutskottet",
+  SoU: "Socialutskottet",
+  TU: "Trafikutskottet",
+  UbU: "Utbildningsutskottet",
+  UU: "Utrikesutskottet",
+};
+
+export function committeeName(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return COMMITTEE_NAMES[code] ?? code;
+}
+
 export const PARTY_NAMES: Record<string, string> = {
   M: "Moderaterna",
   KD: "Kristdemokraterna",

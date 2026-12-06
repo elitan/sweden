@@ -13,6 +13,7 @@ pub fn rpc() -> Rpc<AppState> {
         .query("gov.overview", procedures::overview)
         .query("gov.orgChart", procedures::org_chart)
         .query("gov.ministerDetail", procedures::minister_detail)
+        .query("gov.departmentDetail", procedures::department_detail)
         .query("gov.caseDetail", procedures::case_detail)
         .query("gov.cases", procedures::cases)
         .query("gov.status", procedures::status)

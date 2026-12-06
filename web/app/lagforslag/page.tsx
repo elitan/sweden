@@ -4,7 +4,7 @@ import { Search, X } from "lucide-react";
 import { api, navigate, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
 import { CaseRow } from "../components/cases";
-import { STAGE_META, STAGE_ORDER, isDecided, normalizeSearch, shortDepartmentName, type StageKey } from "../components/labels";
+import { STAGE_META, STAGE_ORDER, committeeName, isDecided, normalizeSearch, shortDepartmentName, type StageKey } from "../components/labels";
 import { TOPIC_META, TOPIC_ORDER, isTopic } from "../components/topics";
 import { EmptyState, PageIntro } from "../components/ui";
 
@@ -47,11 +47,12 @@ export default function CasesPage({ searchParams }: PageProps) {
   const today = new Date().toISOString().slice(0, 10);
   const stage = STAGE_ORDER.includes(searchParams.steg as StageKey) ? (searchParams.steg as StageKey) : null;
   const dep = searchParams.dep ?? "";
+  const committee = searchParams.utskott ?? "";
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [q, show, topic, stage, dep]);
+  }, [q, show, topic, stage, dep, committee]);
 
   const matchesShow = (c: (typeof cases)[number]) => {
     if (show === "pagang" && isDecided(c.currentStage)) return false;
@@ -67,6 +68,7 @@ export default function CasesPage({ searchParams }: PageProps) {
       if (!matchesShow(c)) return false;
       if (topic && c.topic !== topic) return false;
       if (dep && c.departmentCode !== dep) return false;
+      if (committee && c.committeeCode !== committee) return false;
       if (needle) {
         const hay = normalizeSearch(
           [c.title, c.aiHeadline, c.aiSummary, c.primaryCode, c.departmentName, c.leadMinister?.fullName]
@@ -81,7 +83,7 @@ export default function CasesPage({ searchParams }: PageProps) {
       show === "snart" ? a.inForceDate!.localeCompare(b.inForceDate!) : b.latestDate.localeCompare(a.latestDate),
     );
 
-  const hasFilter = Boolean(q || stage || dep || topic || show !== "alla");
+  const hasFilter = Boolean(q || stage || dep || topic || committee || show !== "alla");
   const topicCounts = new Map<string, number>();
   for (const c of cases) {
     if (c.topic && matchesShow(c)) {
@@ -198,6 +200,24 @@ export default function CasesPage({ searchParams }: PageProps) {
             Steg {STAGE_META[stage].step}: {STAGE_META[stage].title}
           </p>
           <p className="mt-1 text-muted-foreground">{STAGE_META[stage].explain}</p>
+        </div>
+      )}
+
+      {committee && (
+        <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface p-5 text-sm">
+          <div>
+            <p className="font-medium text-foreground">
+              Utskott: {committeeName(committee)} ({committee})
+            </p>
+            <p className="mt-1 text-muted-foreground">Visar förslag som har beretts i detta riksdagsutskott.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setParams(searchParams, { utskott: null })}
+            className="shrink-0 text-sm font-medium text-primary hover:underline"
+          >
+            Visa alla utskott
+          </button>
         </div>
       )}
 

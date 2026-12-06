@@ -1,9 +1,10 @@
 // "/minister/:slug": one cabinet member – who they are, what their department is working on.
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { api, type ChangelogEntry, type PageProps, type PipelineChainItem, type WeeklyActivityPoint } from "northstack";
+import { api, type ChangelogEntry, type PageProps, type ParliamentQuestionItem, type PipelineChainItem, type WeeklyActivityPoint } from "northstack";
 import {
   PARTY_NAMES,
   departmentPlainScope,
+  docTypeLabel,
   eventVerb,
   formatDateSv,
   formatNumberSv,
@@ -30,6 +31,7 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
     personalAnswerSla,
     activeChains,
     changelog,
+    questions,
   } = data;
 
   const p = departmentKpis.pipeline;
@@ -62,7 +64,14 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
               </span>
             )}
             {currentTenure && currentTenure.validFrom < "2026-12-01" && <span>· {sinceSv(currentTenure.validFrom)}</span>}
-            {department && <span>· {department.name}</span>}
+            {department && (
+              <span>
+                ·{" "}
+                <a href={`/departement/${department.slug}`} className="hover:text-primary hover:underline">
+                  {department.name}
+                </a>
+              </span>
+            )}
           </p>
           {department && <p className="mt-2 text-sm text-muted-foreground">Ansvarar för: {departmentPlainScope(department.code)}</p>}
         </div>
@@ -117,6 +126,20 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
             </section>
           )}
 
+          {questions.length > 0 && (
+            <section>
+              <SectionHeader
+                title="Frågor från riksdagen"
+                description="Skriftliga frågor och interpellationer ställda direkt till ministern. Obesvarade visas överst."
+              />
+              <ol className="divide-y divide-border border-y border-border">
+                {questions.slice(0, 12).map((q) => (
+                  <QuestionRow key={q.documentId} q={q} />
+                ))}
+              </ol>
+            </section>
+          )}
+
           <section>
             <SectionHeader title="Senaste från departementet" description="Alla nya dokument, med länk till originalet." />
             {changelog.length === 0 ? (
@@ -163,10 +186,10 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
           )}
 
           {department && (
-            <a href={`/regeringen#${department.slug}`} className="block rounded-2xl bg-surface p-5 transition-opacity hover:opacity-80">
+            <a href={`/departement/${department.slug}`} className="block rounded-2xl bg-surface p-5 transition-opacity hover:opacity-80">
               <p className="text-2xl font-semibold tabular-nums">{agencyCount}</p>
-              <p className="text-sm text-foreground">myndigheter hör till departementet</p>
-              <p className="mt-1 text-xs text-muted-foreground">De styrs av hela regeringen, inte av ministern ensam.</p>
+              <p className="text-sm text-foreground">myndigheter hör till {department.name.toLowerCase()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Se hela departementet och alla myndigheter →</p>
             </a>
           )}
 
@@ -235,6 +258,37 @@ function ChangelogRow({ entry: e }: { entry: ChangelogEntry }) {
           {e.enrichment?.headline || e.title}
           {!internal && <ArrowUpRight className="ml-1 inline h-3.5 w-3.5 text-muted-foreground" />}
         </span>
+      </a>
+    </li>
+  );
+}
+
+function QuestionRow({ q }: { q: ParliamentQuestionItem }) {
+  const answered = Boolean(q.answeredDate);
+  return (
+    <li className="py-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="font-medium text-primary">{docTypeLabel(q.docType)}</span>
+        {q.canonicalCode && <span>· {q.canonicalCode}</span>}
+        <span>· {formatDateSv(q.submittedDate ?? q.publishedDate)}</span>
+        {answered ? (
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+            Besvarad{q.waitDays !== null ? ` efter ${q.waitDays} d` : ""}
+          </span>
+        ) : (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+            Väntar på svar{q.waitDays !== null ? ` · ${q.waitDays} d` : ""}
+          </span>
+        )}
+      </div>
+      <a
+        href={q.sourceUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-1 inline-flex items-baseline gap-1 font-medium leading-snug text-foreground hover:text-primary"
+      >
+        <span>{q.title}</span>
+        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </a>
     </li>
   );

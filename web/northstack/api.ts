@@ -6,6 +6,7 @@ export const api = {
   gov: {
     caseDetail: query("gov.caseDetail"),
     cases: query("gov.cases"),
+    departmentDetail: query("gov.departmentDetail"),
     ministerDetail: query("gov.ministerDetail"),
     orgChart: query("gov.orgChart"),
     overview: query("gov.overview"),
