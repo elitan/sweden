@@ -31,7 +31,7 @@ RUN mkdir -p /data
 FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /src/target/release/app /app
 COPY --from=build --chown=65532:65532 /data /data
-ENV PORT=3000 LOG_FORMAT=json DATABASE_URL=sqlite:/data/app.db
+ENV PORT=3000 LOG_FORMAT=json DATABASE_URL=sqlite:/data/app.db BACKUP_DIR=/data/backups BACKUP_KEEP=5
 VOLUME /data
 EXPOSE 3000
 ENTRYPOINT ["/app"]

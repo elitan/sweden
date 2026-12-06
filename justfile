@@ -84,6 +84,10 @@ poll-batches:
     curl -fsS -X POST http://localhost:3000/rpc/sync.pollBatches -H 'Content-Type: application/json' -H "Authorization: Bearer ${SYNC_ADMIN_TOKEN:-}" -d 'null'
     @echo ""
 
+# Pull a fresh SQLite snapshot from production (Frost) into data/dev.db.
+pull-prod-db:
+    bash scripts/pull-prod-db.sh
+
 # Format Rust code.
 fmt:
     cargo fmt --all
