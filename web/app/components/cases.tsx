@@ -1,7 +1,7 @@
 // Cards and rows for legislative proposals ("lagförslag"), shared by several pages.
 import type { FeaturedCaseItem } from "northstack";
 import { CalendarClock } from "lucide-react";
-import { formatDateSv, relativeDateSv, shortDepartmentName } from "./labels";
+import { formatDateSv, latestDateLabelSv, shortDepartmentName } from "./labels";
 import { TopicTag } from "./topics";
 import { Portrait, StageDots, StageText } from "./ui";
 
@@ -61,7 +61,7 @@ export function CaseRow({ item: c, hideTopic = false }: { item: FeaturedCaseItem
             {!hideTopic && <TopicTag topic={c.topic} link={false} />}
             <span>
               {c.departmentName ? shortDepartmentName(c.departmentName) : "Regeringen"}
-              {c.primaryCode && ` · ${c.primaryCode}`} · Senast {relativeDateSv(c.latestDate).toLowerCase()}
+              {c.primaryCode && ` · ${c.primaryCode}`} · {latestDateLabelSv(c.latestDate)}
             </span>
             <InForceNote date={c.inForceDate} />
           </p>

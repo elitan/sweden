@@ -8,6 +8,7 @@ import {
   formatDateSv,
   formatNumberSv,
   isDecided,
+  latestDateLabelSv,
   partyColor,
   relativeDateSv,
   sinceSv,
@@ -60,7 +61,7 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
                 {PARTY_NAMES[person.party] ?? person.party}
               </span>
             )}
-            {currentTenure && <span>· {sinceSv(currentTenure.validFrom)}</span>}
+            {currentTenure && currentTenure.validFrom < "2026-12-01" && <span>· {sinceSv(currentTenure.validFrom)}</span>}
             {department && <span>· {department.name}</span>}
           </p>
           {department && <p className="mt-2 text-sm text-muted-foreground">Ansvarar för: {departmentPlainScope(department.code)}</p>}
@@ -204,7 +205,7 @@ function ChainRow({ item: c }: { item: PipelineChainItem }) {
         <span className="min-w-0">
           <span className="block font-medium leading-snug text-foreground group-hover:text-primary">{c.aiHeadline || c.title}</span>
           <span className="text-xs text-muted-foreground">
-            {c.primaryCode && `${c.primaryCode} · `}Senast {relativeDateSv(c.latestDate).toLowerCase()}
+            {c.primaryCode && `${c.primaryCode} · `}{latestDateLabelSv(c.latestDate)}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">

@@ -1,9 +1,11 @@
 //! RPC procedures for overview, constitutional org chart, minister scorecards, legislative cases, and status.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use chrono::{Duration, NaiveDate, Utc};
 use northstack::{Ctx, RpcError, RpcResult};
+use regex::Regex;
 use uuid::Uuid;
 
 use super::db;
@@ -288,7 +290,10 @@ fn to_featured_case(
         .unwrap_or_default();
     let topic = r
         .topic
-        .or_else(|| r.department_code.as_deref().and_then(topic_for_department));
+        .or_else(|| infer_topic(&r.title, r.department_code.as_deref()));
+    let in_force_date = r
+        .in_force_date
+        .or_else(|| r.ai_summary.as_deref().and_then(extract_in_force_date));
     FeaturedCaseItem {
         lead_minister: r
             .department_code
@@ -312,8 +317,190 @@ fn to_featured_case(
         ai_summary: r.ai_summary,
         ai_impacts,
         topic,
-        in_force_date: r.in_force_date,
+        in_force_date,
     }
+}
+
+/// Infer a citizen-friendly topic from the document title first, falling back to the
+/// responsible department when no specific subject keyword matches.
+pub(crate) fn infer_topic(
+    title: &str,
+    department_code: Option<&str>,
+) -> Option<DocumentEnrichmentTopic> {
+    use DocumentEnrichmentTopic as T;
+    let lower = title.to_lowercase();
+    let has = |terms: &[&str]| terms.iter().any(|t| lower.contains(t));
+
+    if has(&[
+        "migration",
+        "asyl",
+        "utlänningslag",
+        "uppehållstillstånd",
+        "medborgarskap",
+        "återvändande",
+        "utvisning",
+    ]) {
+        return Some(T::Migration);
+    }
+    if has(&[
+        "familjer och barn",
+        "barnbidrag",
+        "föräldrapenning",
+        "föräldraförsäkring",
+        "vid ålderdom",
+        "pension",
+        "sjukpenning",
+        "sjukförsäkring",
+        "bostadsbidrag",
+        "underhållsstöd",
+    ]) {
+        return Some(T::Familj);
+    }
+    if has(&[
+        "skatt",
+        "mervärdesskatt",
+        "moms",
+        "tullkodex",
+        "tullag",
+        "budget",
+        "redovisning och revision",
+        "bokföringsnämnd",
+        "ap-fond",
+        "finansmarknad",
+        "försäkringsföretag",
+    ]) {
+        return Some(T::Ekonomi);
+    }
+    if has(&[
+        "skola",
+        "skollag",
+        "förskol",
+        "gymnasi",
+        "högskol",
+        "universitet",
+        "utbildning",
+        "lärare",
+        "elev",
+    ]) {
+        return Some(T::Skola);
+    }
+    if has(&[
+        "totalförsvar",
+        "försvarsmakt",
+        "värnplikt",
+        "civilt försvar",
+        "skyddslag",
+        "vapentransport",
+        "krisberedskap",
+    ]) {
+        return Some(T::Forsvar);
+    }
+    if has(&[
+        "bygglov",
+        "bostadsrätt",
+        "bostad",
+        "hyresrätt",
+        "körkort",
+        "järnväg",
+        "flygplats",
+        "sjötransport",
+        "cykeltrafik",
+        "felparkering",
+    ]) {
+        return Some(T::Boende);
+    }
+    if has(&[
+        "kärnkraft",
+        "klimat",
+        "växtskydd",
+        "elmarknad",
+        "energi",
+        "utsläpp",
+    ]) {
+        return Some(T::Miljo);
+    }
+    if has(&[
+        "brott",
+        "straff",
+        "polis",
+        "kriminalvård",
+        "fängelse",
+        "domstol",
+        "häkt",
+    ]) {
+        return Some(T::Brott);
+    }
+    if has(&[
+        "arbetsmarknad",
+        "arbetsmiljö",
+        "a-kassa",
+        "arbetslöshets",
+        "anställning",
+    ]) {
+        return Some(T::Arbete);
+    }
+    if has(&[
+        "hälso- och sjukvård",
+        "sjukvård",
+        "tandvård",
+        "äldreomsorg",
+        "läkemedel",
+        "apotek",
+        "humanmaterial",
+    ]) {
+        return Some(T::Vard);
+    }
+    if has(&[
+        "bistånd",
+        "internationell samverkan",
+        "utrikes",
+        "eu:s ",
+        "unionsrätt",
+    ]) {
+        return Some(T::Omvarld);
+    }
+    if has(&[
+        "grundlag",
+        "public service",
+        "kultur",
+        "idrott",
+        "trossamfund",
+    ]) {
+        return Some(T::Demokrati);
+    }
+
+    department_code.and_then(topic_for_department)
+}
+
+/// Extract a Swedish in-force date from plain-language summary text when the structured
+/// `in_force_date` column has not yet been populated (e.g. "börjar gälla den 1 april 2027").
+pub(crate) fn extract_in_force_date(text: &str) -> Option<NaiveDate> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)(?:börja[r]?\s+gälla|gälla\s+från(?:\s+och\s+med)?|träd(?:er|a)\s+i\s+kraft|ikraftträdande)\s+(?:den\s+)?(\d{1,2})\s+(januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)\s+(20\d{2})\b",
+        )
+        .expect("valid swedish in-force date regex")
+    });
+    let cap = re.captures(text)?;
+    let day: u32 = cap[1].parse().ok()?;
+    let month: u32 = match cap[2].to_lowercase().as_str() {
+        "januari" => 1,
+        "februari" => 2,
+        "mars" => 3,
+        "april" => 4,
+        "maj" => 5,
+        "juni" => 6,
+        "juli" => 7,
+        "augusti" => 8,
+        "september" => 9,
+        "oktober" => 10,
+        "november" => 11,
+        "december" => 12,
+        _ => return None,
+    };
+    let year: i32 = cap[3].parse().ok()?;
+    NaiveDate::from_ymd_opt(year, month, day)
 }
 
 /// Fallback topic for proposals that are not summarized yet, from the responsible department.
@@ -898,11 +1085,10 @@ pub async fn case_detail(
         if days > 0 { Some(days) } else { None }
     });
 
-    let topic = lead_enrichment.as_ref().and_then(|e| e.topic).or_else(|| {
-        department
-            .as_ref()
-            .and_then(|d| topic_for_department(&d.code))
-    });
+    let topic = lead_enrichment
+        .as_ref()
+        .and_then(|e| e.topic)
+        .or_else(|| infer_topic(&header.title, department.as_ref().map(|d| d.code.as_str())));
     // The law or the Riksdag decision states the date most reliably, then the bill.
     let force_rank = |t: DocumentDocType| match t {
         DocumentDocType::Sfs => 0,
@@ -916,7 +1102,10 @@ pub async fn case_detail(
         .filter_map(|t| {
             t.enrichment
                 .as_ref()
-                .and_then(|e| e.in_force_date)
+                .and_then(|e| {
+                    e.in_force_date
+                        .or_else(|| extract_in_force_date(&e.summary))
+                })
                 .map(|d| (force_rank(t.doc_type), d))
         })
         .min_by_key(|(rank, _)| *rank)
@@ -1144,5 +1333,49 @@ mod tests {
         ];
         sort_lead_first("Statsrådsberedningen", &mut sb);
         assert_eq!(sb[0].role_title, "Statsminister");
+    }
+
+    #[test]
+    fn extracts_swedish_in_force_dates_from_summary() {
+        assert_eq!(
+            extract_in_force_date("Lagändringen föreslås börja gälla den 1 april 2027."),
+            NaiveDate::from_ymd_opt(2027, 4, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Ändringarna ska börja gälla 1 januari 2027."),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Lagen föreslås gälla från 1 januari 2027."),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+        );
+        assert_eq!(
+            extract_in_force_date("Lagen träder i kraft den 15 juli 2027."),
+            NaiveDate::from_ymd_opt(2027, 7, 15)
+        );
+        assert_eq!(extract_in_force_date("Ingen datumangivelse här."), None);
+    }
+
+    #[test]
+    fn infers_topic_from_title_before_department_fallback() {
+        assert_eq!(
+            infer_topic("Utgiftsområde 8 Migration", Some("S")),
+            Some(DocumentEnrichmentTopic::Migration)
+        );
+        assert_eq!(
+            infer_topic("En myndighet för redovisning och revision", Some("KN")),
+            Some(DocumentEnrichmentTopic::Ekonomi)
+        );
+        assert_eq!(
+            infer_topic(
+                "Utgiftsområde 12 Ekonomisk trygghet för familjer och barn",
+                Some("S")
+            ),
+            Some(DocumentEnrichmentTopic::Familj)
+        );
+        assert_eq!(
+            infer_topic("Något helt generiskt utan nyckelord", Some("Fi")),
+            Some(DocumentEnrichmentTopic::Ekonomi)
+        );
     }
 }

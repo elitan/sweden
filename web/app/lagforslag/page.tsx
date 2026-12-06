@@ -1,4 +1,5 @@
 // "/lagforslag": every tracked proposal, searchable and filterable by step and department.
+import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { api, navigate, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ import { EmptyState, PageIntro } from "../components/ui";
 
 type Show = "alla" | "pagang" | "beslutade" | "snart";
 const SHOWS: Show[] = ["alla", "pagang", "beslutade", "snart"];
+const PAGE_SIZE = 30;
 
 function setParams(current: Record<string, string | undefined>, updates: Record<string, string | null>) {
   const next = new URLSearchParams();
@@ -45,14 +47,24 @@ export default function CasesPage({ searchParams }: PageProps) {
   const today = new Date().toISOString().slice(0, 10);
   const stage = STAGE_ORDER.includes(searchParams.steg as StageKey) ? (searchParams.steg as StageKey) : null;
   const dep = searchParams.dep ?? "";
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [q, show, topic, stage, dep]);
+
+  const matchesShow = (c: (typeof cases)[number]) => {
+    if (show === "pagang" && isDecided(c.currentStage)) return false;
+    if (show === "beslutade" && !isDecided(c.currentStage)) return false;
+    if (show === "snart" && !(c.inForceDate && c.inForceDate >= today)) return false;
+    return true;
+  };
 
   const needle = normalizeSearch(q.trim());
   const filtered = cases
     .filter((c) => {
       if (stage && c.currentStage !== stage) return false;
-      if (show === "pagang" && isDecided(c.currentStage)) return false;
-      if (show === "beslutade" && !isDecided(c.currentStage)) return false;
-      if (show === "snart" && !(c.inForceDate && c.inForceDate >= today)) return false;
+      if (!matchesShow(c)) return false;
       if (topic && c.topic !== topic) return false;
       if (dep && c.departmentCode !== dep) return false;
       if (needle) {
@@ -71,7 +83,13 @@ export default function CasesPage({ searchParams }: PageProps) {
 
   const hasFilter = Boolean(q || stage || dep || topic || show !== "alla");
   const topicCounts = new Map<string, number>();
-  for (const c of cases) if (c.topic) topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+  for (const c of cases) {
+    if (c.topic && matchesShow(c)) {
+      topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+    }
+  }
+  const visible = filtered.slice(0, visibleCount);
+  const remaining = filtered.length - visible.length;
 
   return (
     <div className="space-y-10">
@@ -195,11 +213,24 @@ export default function CasesPage({ searchParams }: PageProps) {
       {filtered.length === 0 ? (
         <EmptyState>Inga förslag matchar. Prova ett annat ord eller rensa filtren.</EmptyState>
       ) : (
-        <ol className="divide-y divide-border border-y border-border">
-          {filtered.map((c) => (
-            <CaseRow key={c.id} item={c} hideTopic={Boolean(topic)} />
-          ))}
-        </ol>
+        <div className="space-y-6">
+          <ol className="divide-y divide-border border-y border-border">
+            {visible.map((c) => (
+              <CaseRow key={c.id} item={c} hideTopic={Boolean(topic)} />
+            ))}
+          </ol>
+          {remaining > 0 && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+                className="rounded-full bg-surface px-6 py-3 text-sm font-medium text-foreground transition hover:bg-black/[0.07]"
+              >
+                Visa fler ({remaining} kvar)
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

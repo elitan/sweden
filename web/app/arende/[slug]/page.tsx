@@ -12,6 +12,7 @@ import {
   durationSv,
   formatDateSv,
   isDecided,
+  isFutureDate,
   outcomeLabel,
   relativeDateSv,
   stageIndex,
@@ -65,18 +66,52 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
   const currentSince = stageStart.get(currentStage) ?? latestDate;
   const totalDays = daysBetween(startedDate, decidedDate);
   const mainDoc = [...timeline].reverse().find((d) => d.stage === currentStage) ?? timeline[timeline.length - 1];
+  const betDoc = [...timeline].reverse().find((d) => d.docType === "bet");
   const summarySource =
     timeline.find((d) => d.enrichment && leadEnrichment && d.enrichment.headline === leadEnrichment.headline)?.sourceUrl ?? mainDoc?.sourceUrl;
   const lead = departmentMinisters[0];
+  const latestIsFuture = isFutureDate(latestDate);
+  const betIsFuture = currentStage === "bet" && (!decidedDate || isFutureDate(decidedDate));
+
+  let nowText = STAGE_META[currentStage].now;
+  let nextText = STAGE_NEXT[currentStage];
+  if (currentStage === "bet") {
+    if (betDoc?.outcome === "approved") {
+      nowText = "Riksdagen har röstat ja";
+      nextText =
+        "Riksdagen har sagt ja till förslaget. Regeringen utfärdar lagen, som publiceras i Svensk författningssamling och börjar gälla från ikraftträdandedatumet.";
+    } else if (betDoc?.outcome === "rejected") {
+      nowText = "Riksdagen sa nej till förslaget";
+      nextText = "Förslaget avslogs i riksdagen och blir inte lag.";
+    } else if (betIsFuture) {
+      nowText = "Utskottet bereder förslaget inför omröstning";
+      nextText = "Riksdagen debatterar och röstar om utskottets förslag. Om riksdagen säger ja utfärdar regeringen lagen.";
+    }
+  }
+  const riksdagOutcomeText =
+    betDoc?.outcome === "approved" ? "Bifall (ja)" : betDoc?.outcome === "rejected" ? "Avslag (nej)" : null;
 
   return (
     <div className="space-y-14">
       <title>{`${headline} · Regeringskollen`}</title>
 
-      <a href="/lagforslag" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" />
-        Alla lagförslag
-      </a>
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-label="Brödsmulor">
+        <a
+          href={topic ? `/lagforslag?amne=${topic}` : "/lagforslag"}
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {topic ? TOPIC_META[topic].label : "Alla lagförslag"}
+        </a>
+        {topic && (
+          <>
+            <span aria-hidden>·</span>
+            <a href="/lagforslag" className="hover:text-foreground">
+              Alla lagförslag
+            </a>
+          </>
+        )}
+      </nav>
 
       <header className="max-w-3xl">
         <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-primary">
@@ -119,7 +154,7 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
           </div>
         ) : (
           <div>
-            <p className="text-sm text-muted-foreground">Senaste nytt</p>
+            <p className="text-sm text-muted-foreground">{latestIsFuture ? "Planerat beslut" : "Senaste nytt"}</p>
             <p className="mt-1 text-2xl font-semibold tracking-tight">{relativeDateSv(latestDate)}</p>
             <p className="text-sm text-muted-foreground">{formatDateSv(latestDate)}</p>
           </div>
@@ -158,16 +193,21 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         <div className="mt-8 grid gap-6 border-t border-border pt-6 md:grid-cols-2 md:gap-10">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Just nu</p>
-            <p className="mt-2 text-lg font-semibold">{STAGE_META[currentStage].now}</p>
-            {!done && (
+            <p className="mt-2 text-lg font-semibold">{nowText}</p>
+            {!done && !isFutureDate(currentSince) && (
               <p className="mt-1 text-sm text-muted-foreground">
                 I det här steget sedan {formatDateSv(currentSince)} ({durationSv(daysBetween(currentSince))})
+              </p>
+            )}
+            {!done && isFutureDate(currentSince) && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Planerat till {formatDateSv(currentSince)}
               </p>
             )}
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{done ? "Klart" : "Vad händer sen?"}</p>
-            <p className="mt-2 leading-relaxed text-foreground/90">{STAGE_NEXT[currentStage]}</p>
+            <p className="mt-2 leading-relaxed text-foreground/90">{nextText}</p>
           </div>
         </div>
       </section>
@@ -181,8 +221,8 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vad handlar det om?</p>
               <p className="mt-2 text-base leading-relaxed text-foreground">
                 {STAGE_META[currentStage].title === "Utredning"
-                  ? `En statlig utredning har tittat på frågan ”${title.toLowerCase()}” och lämnat förslag till regeringen.`
-                  : `Förslaget gäller ”${title.toLowerCase()}”.`}{" "}
+                  ? `En statlig utredning har tittat på frågan ”${title}” och lämnat förslag till regeringen.`
+                  : `Förslaget gäller ”${title}”.`}{" "}
                 En kort sammanfattning på vanlig svenska tas fram och visas här så snart den är klar.
               </p>
               {mainDoc && (
@@ -267,7 +307,8 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               <Fact label="Ansvarigt departement" value={department?.name ?? "—"} />
               <Fact label="Första dokumentet" value={formatDateSv(startedDate)} />
               <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
-              {decidedDate && <Fact label="Riksdagen beslutade" value={formatDateSv(decidedDate)} />}
+              {decidedDate && <Fact label={isFutureDate(decidedDate) ? "Planerat beslut" : "Riksdagen beslutade"} value={formatDateSv(decidedDate)} />}
+              {riksdagOutcomeText && <Fact label="Utfall i riksdagen" value={riksdagOutcomeText} />}
               {inForceDate && <Fact label="Börjar gälla" value={formatDateSv(inForceDate)} />}
               {topic && <Fact label="Ämne" value={TOPIC_META[topic].label} />}
               <Fact label={decidedDate ? "Tid till beslut" : "Tid hittills"} value={durationSv(totalDays)} />

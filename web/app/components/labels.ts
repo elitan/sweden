@@ -257,10 +257,10 @@ export function departmentPlainScope(code: string): string {
   }
 }
 
-/** "Finansdepartementet" → "Finans". Used where space is tight. */
+/** Full Swedish ministry name (keeps "Statsministerns kansli" for Statsrådsberedningen). */
 export function shortDepartmentName(name: string): string {
   if (name === "Statsrådsberedningen") return "Statsministerns kansli";
-  return name.replace(/departementet$/, "").replace(/-$/, "");
+  return name;
 }
 
 export const PARTY_NAMES: Record<string, string> = {
@@ -363,6 +363,20 @@ export function relativeDateSv(iso: string): string {
     month: "short",
     ...(sameYear ? {} : { year: "numeric" }),
   });
+}
+
+/** True when "YYYY-MM-DD" is strictly after today's local date. */
+export function isFutureDate(iso: string): boolean {
+  const d = parseDay(iso);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return d.getTime() > today.getTime();
+}
+
+/** "Senast 3 dec." for past/today dates, "Planerat 16 dec." for future scheduled dates. */
+export function latestDateLabelSv(iso: string): string {
+  const rel = relativeDateSv(iso).toLowerCase();
+  return isFutureDate(iso) ? `Planerat ${rel}` : `Senast ${rel}`;
 }
 
 /** "sedan oktober 2022" */
