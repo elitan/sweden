@@ -1,8 +1,8 @@
 //! Typed API contracts for all government KPI, org chart, scorecard, case, and status views.
 
 pub use crate::db::{
-    Agency, ChainDocumentLinkSource, ChainDocumentStage, Department, DocumentDocType,
-    DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
+    Agency, AiBatch, AiBatchStatus, ChainDocumentLinkSource, ChainDocumentStage, Department,
+    DocumentDocType, DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
     LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person, SyncRun, SyncRunMode,
     SyncRunStatus, SyncRunTrigger, TenureRoleKind,
 };
@@ -168,9 +168,32 @@ pub struct OverviewSummary {
     pub total_agencies: i64,
     pub total_chains: i64,
     pub total_documents: i64,
+    pub overall_pipeline: PipelineCounts,
     pub overall_cycle_time: CycleTimeMetrics,
     pub overall_answer_sla: AnswerSlaMetrics,
     pub overall_friction: FrictionCounts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FeaturedCaseItem {
+    pub id: Uuid,
+    pub slug: String,
+    pub title: String,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub department_code: Option<String>,
+    pub department_name: Option<String>,
+    pub department_slug: Option<String>,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub cycle_time_days: Option<i64>,
+    pub document_count: i64,
+    pub friction_rating: Option<FrictionLevel>,
+    pub primary_code: Option<String>,
+    pub ai_headline: Option<String>,
+    pub ai_summary: Option<String>,
+    pub ai_impacts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -179,6 +202,7 @@ pub struct OverviewOutput {
     pub summary: OverviewSummary,
     pub latest_successful_sync: Option<SyncRun>,
     pub departments: Vec<DepartmentOverviewRow>,
+    pub featured_cases: Vec<FeaturedCaseItem>,
     pub parties: Vec<String>,
 }
 
@@ -404,6 +428,8 @@ pub struct MethodologyNote {
 pub struct StatusOutput {
     pub latest_run: Option<SyncRun>,
     pub recent_runs: Vec<SyncRun>,
+    pub ai_batches: Vec<AiBatch>,
+    pub ai_mode: String,
     pub counts: SystemCounts,
     pub data_sources: Vec<DataSourceCard>,
     pub opper_configured: bool,

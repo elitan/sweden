@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO ai_batch_items (id, batch_id, document_id, custom_id)\n         VALUES ($1, $2, $3, $4)\n         ON CONFLICT(batch_id, document_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "951acf042a5d264626463be0d0df60b4dc94589bcb3cbcf9b0e8f94b79b3ae9a"
+}

@@ -1,6 +1,6 @@
 //! API types for the sync feature. Row types come from `crate::db`.
 
-pub use crate::db::{SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger};
+pub use crate::db::{AiBatch, AiBatchStatus, SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -19,6 +19,12 @@ pub struct TriggerSyncInput {
 pub struct TriggerSyncOutput {
     pub enqueued: bool,
     pub mode: SyncRunMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PollBatchesOutput {
+    pub enqueued: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

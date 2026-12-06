@@ -2,5 +2,6 @@
 import type { AnswerSlaMetrics } from "./AnswerSlaMetrics";
 import type { CycleTimeMetrics } from "./CycleTimeMetrics";
 import type { FrictionCounts } from "./FrictionCounts";
+import type { PipelineCounts } from "./PipelineCounts";
 
-export type OverviewSummary = { activeDepartments: number, activeMinisters: number, activeStateSecretaries: number, totalAgencies: number, totalChains: number, totalDocuments: number, overallCycleTime: CycleTimeMetrics, overallAnswerSla: AnswerSlaMetrics, overallFriction: FrictionCounts, };
+export type OverviewSummary = { activeDepartments: number, activeMinisters: number, activeStateSecretaries: number, totalAgencies: number, totalChains: number, totalDocuments: number, overallPipeline: PipelineCounts, overallCycleTime: CycleTimeMetrics, overallAnswerSla: AnswerSlaMetrics, overallFriction: FrictionCounts, };

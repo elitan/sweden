@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, batch_id, document_id, custom_id, status, error_message, created_at\n         FROM ai_batch_items\n         WHERE batch_id = $1\n         ORDER BY id ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "batch_id",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "batch_id"
+          }
+        }
+      },
+      {
+        "name": "document_id",
+        "ordinal": 2,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "name": "custom_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "custom_id"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "error_message",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "error_message"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 6,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "ai_batch_items",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "7306882b71c63a4ba42634f54b93930025a333d96a4f5ae06bb1fe5530fe2ead"
+}

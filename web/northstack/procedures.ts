@@ -6,6 +6,7 @@ import type { MinisterDetailInput } from "./types/MinisterDetailInput";
 import type { MinisterDetailOutput } from "./types/MinisterDetailOutput";
 import type { OrgChartOutput } from "./types/OrgChartOutput";
 import type { OverviewOutput } from "./types/OverviewOutput";
+import type { PollBatchesOutput } from "./types/PollBatchesOutput";
 import type { StatusOutput } from "./types/StatusOutput";
 import type { TriggerSyncInput } from "./types/TriggerSyncInput";
 import type { TriggerSyncOutput } from "./types/TriggerSyncOutput";
@@ -17,5 +18,6 @@ export type Procedures = {
   "gov.overview": { kind: "query"; input: null; output: OverviewOutput };
   "gov.status": { kind: "query"; input: null; output: StatusOutput };
   "sync.listRuns": { kind: "query"; input: null; output: ListSyncRunsOutput };
+  "sync.pollBatches": { kind: "mutation"; input: null; output: PollBatchesOutput };
   "sync.trigger": { kind: "mutation"; input: TriggerSyncInput; output: TriggerSyncOutput };
 };

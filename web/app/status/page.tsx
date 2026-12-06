@@ -4,6 +4,7 @@ import {
   Clock,
   Database,
   ExternalLink,
+  Layers,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -11,6 +12,8 @@ import {
 import { api } from "northstack";
 import { cn } from "@/lib/utils";
 import {
+  aiBatchStatusClass,
+  aiBatchStatusLabel,
   formatTimestampSv,
   syncStatusClass,
   syncStatusLabel,
@@ -55,12 +58,26 @@ function sourceStatusBadge(status: string): { label: string; cls: string } {
   }
 }
 
+function aiModeLabel(mode: string): string {
+  switch (mode) {
+    case "batch":
+      return "Opper Batch API (~50 % lägre kostnad)";
+    case "sync":
+      return "Synkront API-läge";
+    default:
+      return "AI-nyckel ej konfigurerad";
+  }
+}
+
 export default function StatusPage() {
   const data = api.gov.status.useQuery(null);
   const triggerSync = api.sync.trigger.useMutation();
+  const pollBatches = api.sync.pollBatches.useMutation();
   const {
     latestRun,
     recentRuns,
+    aiBatches,
+    aiMode,
     counts,
     dataSources,
     opperConfigured,
@@ -77,14 +94,14 @@ export default function StatusPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
-            Systemhälsa · Datakällor · Metodbeskrivning
+            Systemhälsa · Datakällor · Opper Batch API · Metodbeskrivning
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
             Driftstatus &amp; automatisk synkronisering
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={triggerSync.isPending}
@@ -94,8 +111,22 @@ export default function StatusPage() {
             <RefreshCw className={cn("h-3.5 w-3.5", triggerSync.isPending && "animate-spin")} />
             {triggerSync.isPending ? "Köar datasynk…" : "Köa ny datasynk (sample)"}
           </button>
+
+          <button
+            type="button"
+            disabled={pollBatches.isPending}
+            onClick={() => pollBatches.mutate(null)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground/90 transition-colors hover:border-foreground/25 disabled:opacity-50"
+          >
+            <Layers className="h-3.5 w-3.5 text-amber-400" />
+            {pollBatches.isPending ? "Pollar batch…" : "Polla Opper-batchar"}
+          </button>
+
           {triggerSync.data?.enqueued && (
-            <span className="text-xs text-emerald-400">Jobb köat i bakgrundskön.</span>
+            <span className="text-xs text-emerald-400">Synkjobb köat.</span>
+          )}
+          {pollBatches.data?.enqueued && (
+            <span className="text-xs text-emerald-400">Batch-pollning köad.</span>
           )}
         </div>
       </div>
@@ -126,8 +157,8 @@ export default function StatusPage() {
               <span className="text-sm text-muted-foreground">Ingen körning ännu</span>
             )}
           </div>
-          <p className="mt-1.5 font-mono-nums text-[11px] text-muted-foreground">
-            Schema: {cronSchedule}
+          <p className="mt-1.5 font-mono-nums text-[10px] text-muted-foreground">
+            {cronSchedule}
           </p>
         </div>
 
@@ -165,7 +196,7 @@ export default function StatusPage() {
 
         <div className="rounded-lg border border-border bg-card/80 p-4">
           <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
-            <span>Opper.ai-berikning</span>
+            <span>AI-berikning</span>
             <Sparkles className="h-3.5 w-3.5 text-amber-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -177,8 +208,7 @@ export default function StatusPage() {
             </span>
           </div>
           <p className="mt-1 font-mono-nums text-[11px] text-muted-foreground">
-            prompt {promptVersion} ·{" "}
-            {opperConfigured ? "AI-nyckel aktiv" : "AI-nyckel ej satt"}
+            prompt {promptVersion} · {opperConfigured ? aiModeLabel(aiMode) : "Ej konfigurerad"}
           </p>
         </div>
       </section>
@@ -226,6 +256,106 @@ export default function StatusPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Opper.ai Batch API Jobs (`ai_batches`) */}
+      <section className="space-y-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <Layers className="h-4 w-4 text-amber-400" />
+              Opper.ai Batch API (`/v3/batches` · ~50 % kostnadsbesparing)
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              När <code className="rounded bg-muted px-1 py-0.5 font-mono-nums text-[11px] text-foreground">OPPER_API_KEY</code> är satt skickas nya dokument automatiskt som asynkrona batchar (max 24 h, ofta klara på minuter) och pollas var 15:e minut.
+            </p>
+          </div>
+          <span
+            className={cn(
+              "self-start rounded border px-2 py-0.5 text-[11px] font-medium sm:self-auto",
+              aiMode === "batch"
+                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                : "border-border bg-muted/50 text-muted-foreground",
+            )}
+          >
+            Läge: {aiModeLabel(aiMode)}
+          </span>
+        </div>
+
+        <div className="overflow-hidden rounded-lg border border-border bg-card/70">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-muted/30 text-[11px] font-medium text-muted-foreground">
+                  <th className="px-4 py-2.5">Batch-ID</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Modell</th>
+                  <th className="px-3 py-2.5 text-right">Färdiga / Totalt</th>
+                  <th className="px-3 py-2.5 text-right">Sparade</th>
+                  <th className="px-3 py-2.5 text-right">Kostnad (USD)</th>
+                  <th className="px-4 py-2.5 text-right">Skapad</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70 font-mono-nums">
+                {aiBatches.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-6 text-center font-sans text-muted-foreground"
+                    >
+                      Inga Opper-batchar har skickats ännu. Lägg till{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-foreground">
+                        OPPER_API_KEY
+                      </code>{" "}
+                      i <code className="rounded bg-muted px-1 py-0.5 text-foreground">.env</code>{" "}
+                      och kör{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-foreground">
+                        just sync
+                      </code>{" "}
+                      för att starta batchad AI-berikning till halva priset.
+                    </td>
+                  </tr>
+                ) : (
+                  aiBatches.map((b) => (
+                    <tr key={b.id} className="hover:bg-accent/25">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-foreground">
+                        {b.externalBatchId}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-sans">
+                        <span
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                            aiBatchStatusClass(b.status),
+                          )}
+                        >
+                          {aiBatchStatusLabel(b.status)}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
+                        {b.model}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-foreground">
+                        {b.completedCount} / {b.requestCount}
+                        {b.failedCount > 0 && (
+                          <span className="ml-1 text-rose-400">({b.failedCount} fel)</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-sky-300">
+                        {b.appliedCount}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right text-emerald-300">
+                        {b.actualCostUsd !== null ? `$${b.actualCostUsd.toFixed(4)}` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right text-muted-foreground">
+                        {formatTimestampSv(b.createdAt)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 

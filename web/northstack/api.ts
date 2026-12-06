@@ -12,6 +12,7 @@ export const api = {
   },
   sync: {
     listRuns: query("sync.listRuns"),
+    pollBatches: mutation("sync.pollBatches"),
     trigger: mutation("sync.trigger"),
   },
 } as const;

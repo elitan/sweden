@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH top_docs AS (\n           SELECT d.id, d.doc_type, d.canonical_code, d.title, d.status_text, d.summary_excerpt\n           FROM documents d\n           WHERE d.doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')\n           ORDER BY\n             CASE WHEN d.external_id LIKE '%031d%' THEN 1 ELSE 0 END ASC,\n             CASE\n               WHEN EXISTS (\n                 SELECT 1 FROM chain_documents cd\n                 WHERE cd.document_id = d.id\n                   AND (SELECT count(*) FROM chain_documents cd2 WHERE cd2.chain_id = cd.chain_id) >= 2\n               ) THEN 0\n               ELSE 1\n             END ASC,\n             CASE d.doc_type\n               WHEN 'bet' THEN 1\n               WHEN 'prop' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'remiss' THEN 4\n               WHEN 'sou' THEN 5\n               WHEN 'dir' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date DESC,\n             d.id DESC\n           LIMIT $2\n         )\n         SELECT t.id, t.doc_type, t.canonical_code, t.title, t.status_text, t.summary_excerpt\n         FROM top_docs t\n         LEFT JOIN document_enrichments e\n           ON e.document_id = t.id AND e.prompt_version = $1\n         WHERE e.id IS NULL\n           AND NOT EXISTS (\n             SELECT 1\n             FROM ai_batch_items bi\n             JOIN ai_batches b ON b.id = bi.batch_id\n             WHERE bi.document_id = t.id\n               AND b.prompt_version = $1\n               AND b.status IN ('submitted', 'in_progress', 'finalizing')\n           )",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "doc_type",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "doc_type"
+          }
+        }
+      },
+      {
+        "name": "canonical_code",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "status_text",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "status_text"
+          }
+        }
+      },
+      {
+        "name": "summary_excerpt",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "summary_excerpt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "51d46c37c09e280a04b7117895c7c619ace134f8d011d2d909be4c591f0264b7"
+}

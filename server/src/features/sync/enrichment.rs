@@ -144,7 +144,7 @@ impl OpperClient {
         })
     }
 
-    fn strict_output_schema() -> Value {
+    pub(crate) fn strict_output_schema() -> Value {
         json!({
             "type": "object",
             "additionalProperties": false,
@@ -184,12 +184,13 @@ impl OpperClient {
         })
     }
 
-    async fn call_once(&self, req: &EnrichmentRequest) -> anyhow::Result<EnrichmentOutput> {
+    /// Build the neutral Swedish system + user messages shared by both sync and `/v3/batches` calls.
+    pub(crate) fn build_messages(req: &EnrichmentRequest) -> Value {
         let system_prompt = "Du är en strikt neutral svensk utredningsanalytiker. \
-            Sammanfatta officiella regerings- och riksdagsdokument på saklig, värderingsfri svenska \
-            utan åsikter, värdeord eller spekulation. Håll dig strikt till underlaget. \
-            Sätt friction_rating endast när underlaget innehåller remiss-, lagråds- eller utskottsbedömning; \
-            sätt annars null.";
+            Sammanfatta officiella regerings- och riksdagsdokument på saklig, värderingsfri, lättläst svenska \
+            som begrips av både medborgare, journalister och departement — utan åsikter, värdeord eller spekulation. \
+            Håll dig strikt till underlaget. Sätt friction_rating endast när underlaget innehåller remiss-, lagråds- \
+            eller utskottsbedömning; sätt annars null.";
 
         let doc_type_label = doc_type_swedish_label(req.doc_type);
         let user_prompt = format!(
@@ -202,21 +203,31 @@ impl OpperClient {
                 .unwrap_or("Inget ytterligare textutdrag tillgängligt; basera sammanfattningen sakligt på titel och dokumenttyp.")
         );
 
+        json!([
+            { "role": "system", "content": system_prompt },
+            { "role": "user", "content": user_prompt }
+        ])
+    }
+
+    /// Build the strict `response_format` JSON schema envelope shared by sync and batch requests.
+    pub(crate) fn response_format() -> Value {
+        json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": "swedish_gov_document_enrichment",
+                "strict": true,
+                "schema": Self::strict_output_schema()
+            }
+        })
+    }
+
+    async fn call_once(&self, req: &EnrichmentRequest) -> anyhow::Result<EnrichmentOutput> {
         let payload = json!({
             "model": self.model,
             "temperature": 0.1,
-            "messages": [
-                { "role": "system", "content": system_prompt },
-                { "role": "user", "content": user_prompt }
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "swedish_gov_document_enrichment",
-                    "strict": true,
-                    "schema": Self::strict_output_schema()
-                }
-            }
+            "max_completion_tokens": 450,
+            "messages": Self::build_messages(req),
+            "response_format": Self::response_format()
         });
 
         let mut req_builder = self

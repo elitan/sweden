@@ -4,6 +4,52 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Values of `ai_batch_items.status`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum AiBatchItemStatus {
+    #[default]
+    #[serde(rename = "pending")]
+    #[sqlx(rename = "pending")]
+    Pending,
+    #[serde(rename = "applied")]
+    #[sqlx(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    #[sqlx(rename = "failed")]
+    Failed,
+}
+
+/// Values of `ai_batches.status`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum AiBatchStatus {
+    #[default]
+    #[serde(rename = "submitted")]
+    #[sqlx(rename = "submitted")]
+    Submitted,
+    #[serde(rename = "in_progress")]
+    #[sqlx(rename = "in_progress")]
+    InProgress,
+    #[serde(rename = "finalizing")]
+    #[sqlx(rename = "finalizing")]
+    Finalizing,
+    #[serde(rename = "completed")]
+    #[sqlx(rename = "completed")]
+    Completed,
+    #[serde(rename = "failed")]
+    #[sqlx(rename = "failed")]
+    Failed,
+    #[serde(rename = "expired")]
+    #[sqlx(rename = "expired")]
+    Expired,
+    #[serde(rename = "cancelled")]
+    #[sqlx(rename = "cancelled")]
+    Cancelled,
+}
+
 /// Values of `chain_documents.stage`.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
@@ -279,6 +325,40 @@ pub struct Agency {
     pub source_name: String,
     pub source_url: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Document included in an asynchronous AI enrichment batch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AiBatchItem {
+    pub id: uuid::Uuid,
+    pub batch_id: uuid::Uuid,
+    pub document_id: uuid::Uuid,
+    pub custom_id: String,
+    pub status: AiBatchItemStatus,
+    pub error_message: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Asynchronous AI enrichment batch submitted to Opper.ai /v3/batches.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AiBatch {
+    pub id: uuid::Uuid,
+    pub provider: String,
+    pub external_batch_id: String,
+    pub model: String,
+    pub prompt_version: String,
+    pub status: AiBatchStatus,
+    pub request_count: i64,
+    pub completed_count: i64,
+    pub failed_count: i64,
+    pub applied_count: i64,
+    pub actual_cost_usd: Option<f64>,
+    pub error_message: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub finished_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
 

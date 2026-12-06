@@ -12,6 +12,7 @@ import {
 import { api, navigate, type OrgDepartmentNode, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
 import {
+  departmentPlainScope,
   formatNumberSv,
   formatTimestampSv,
   initialsFromName,
@@ -51,6 +52,20 @@ export default function OrgChartPage({ searchParams }: PageProps) {
     ...departments,
   ];
 
+  const totalMinisters = allNodes.reduce((s, d) => s + d.ministers.length, 0);
+  const totalAgencies = allNodes.reduce((s, d) => s + d.agencies.length, 0);
+
+  const partyCounts = parties
+    .map((party) => ({
+      party,
+      count: allNodes.reduce(
+        (s, d) =>
+          s + d.ministers.filter((m) => m.party?.toUpperCase() === party.toUpperCase()).length,
+        0,
+      ),
+    }))
+    .sort((a, b) => b.count - a.count);
+
   const selectedNode =
     allNodes.find((n) => n.slug === selectedSlug) ?? primeMinistersOffice ?? departments[0] ?? null;
 
@@ -68,12 +83,16 @@ export default function OrgChartPage({ searchParams }: PageProps) {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
+          <p className="text-[11px] font-medium uppercase tracking-widest text-sky-400/90">
             Konstitutionell organisationsstruktur · 4 nivåer
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
-            Sveriges regering &amp; Regeringskansliet — Org Chart
+            Hur Sveriges regering är organiserad
           </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Klicka på ett departement för att se ansvariga statsråd, statssekreterare och vilka
+            fristående myndigheter som verkar inom sakområdet.
+          </p>
         </div>
         {data.latestSyncAt && (
           <span className="font-mono-nums text-[11px] text-muted-foreground">
@@ -82,112 +101,186 @@ export default function OrgChartPage({ searchParams }: PageProps) {
         )}
       </div>
 
-      {/* Constitutional Notice & Visual Line Legend */}
+      {/* 3-Step Visual Governance Explainer (Crystal Clear for Citizens & Newcomers!) */}
       <section
         aria-label="Konstitutionell styrningsprincip"
-        className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3"
+        className="rounded-xl border border-border bg-card/75 p-4"
       >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-2.5 text-xs leading-relaxed text-amber-100/90">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <p>{constitutionalNotice}</p>
+        <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          <div className="rounded-lg border border-sky-500/30 bg-sky-500/[0.06] p-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+              1. Regeringschef &amp; samordning
+            </div>
+            <div className="mt-1 text-xs font-semibold text-foreground">
+              Statsminister &amp; Statsrådsberedningen
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Leder regeringen och samordnar politiken mellan departementen.
+            </p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-2">
-              <span className="inline-block h-0.5 w-7 bg-sky-400" />
-              <span className="text-foreground/90">Direkt ledning (Regeringskansliet)</span>
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="inline-block w-7 border-t-2 border-dashed border-amber-400/80" />
-              <span className="text-amber-200/90">Kollektiv styrning (ej ministerstyre)</span>
-            </span>
+
+          <div className="flex flex-col items-center justify-center gap-1 px-1">
+            <span className="text-[10px] font-medium text-sky-300">Direkt ledning</span>
+            <div className="flex items-center">
+              <div className="h-0.5 w-10 bg-sky-400" />
+              <ArrowRight className="-ml-1 h-3.5 w-3.5 text-sky-400" />
+            </div>
+            <span className="text-[10px] text-muted-foreground">Heldragen linje</span>
+          </div>
+
+          <div className="rounded-lg border border-sky-500/30 bg-sky-500/[0.06] p-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+              2. Regeringskansliet
+            </div>
+            <div className="mt-1 text-xs font-semibold text-foreground">
+              {departments.length} departement · {totalMinisters} statsråd
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Skriver lagförslag, hanterar budget och svarar på riksdagens frågor.
+            </p>
+          </div>
+
+          <div className="flex flex-col items-center justify-center gap-1 px-1">
+            <span className="text-[10px] font-medium text-amber-300">Inget ministerstyre</span>
+            <div className="flex items-center">
+              <div className="w-10 border-t-2 border-dashed border-amber-400" />
+              <ArrowRight className="-ml-1 h-3.5 w-3.5 text-amber-400" />
+            </div>
+            <span className="text-[10px] text-muted-foreground">Streckad linje</span>
+          </div>
+
+          <div className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/[0.06] p-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+              3. Självständig förvaltning
+            </div>
+            <div className="mt-1 text-xs font-semibold text-foreground">
+              {totalAgencies} fristående myndigheter
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              T.ex. Polisen och Skatteverket — styrs kollektivt av hela regeringen (RF 12:2).
+            </p>
           </div>
         </div>
+        <p className="mt-3 flex items-start gap-2 border-t border-border/70 pt-2.5 text-[11px] text-muted-foreground">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span>{constitutionalNotice}</span>
+        </p>
       </section>
 
-      {/* Interactive Filter & View Switcher Toolbar */}
-      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card/60 p-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Party filter */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Partifilter">
-          <span className="mr-1 text-[11px] text-muted-foreground">Parti:</span>
-          <button
-            type="button"
-            onClick={() => updateOrgQuery(searchParams, { party: null })}
-            className={cn(
-              "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
-              !activeParty
-                ? "border-foreground/25 bg-accent text-foreground"
-                : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-            )}
-          >
-            Alla ({allNodes.reduce((s, d) => s + d.ministers.length, 0)})
-          </button>
-          {parties.map((party) => {
-            const isSelected = activeParty.toUpperCase() === party.toUpperCase();
-            const count = allNodes.reduce(
-              (s, d) =>
-                s +
-                d.ministers.filter((m) => m.party?.toUpperCase() === party.toUpperCase()).length,
-              0,
-            );
-            return (
-              <button
-                key={party}
-                type="button"
-                onClick={() =>
-                  updateOrgQuery(searchParams, { party: isSelected ? null : party })
-                }
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  isSelected
-                    ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                    : "border-border/70 bg-background/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground",
-                )}
-              >
-                <span className={cn("h-1.5 w-1.5 rounded-full", partyDotColor(party))} />
-                <span>{party}</span>
-                <span className="font-mono-nums text-[10px] opacity-70">{count}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Interactive Coalition Bar + Party Filter + View Switcher */}
+      <section className="space-y-3 rounded-lg border border-border bg-card/65 p-3.5">
+        {/* Visual Coalition Seats Distribution */}
+        {totalMinisters > 0 && partyCounts.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-muted-foreground">
+                Statsrådsfördelning per parti (klicka för att filtrera)
+              </span>
+              <span className="font-mono-nums text-muted-foreground">
+                Totalt {totalMinisters} statsråd
+              </span>
+            </div>
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+              {partyCounts.map(({ party, count }) => {
+                const isSelected = activeParty.toUpperCase() === party.toUpperCase();
+                return (
+                  <button
+                    key={party}
+                    type="button"
+                    title={`${party}: ${count} statsråd`}
+                    style={{ width: `${(count / totalMinisters) * 100}%` }}
+                    onClick={() =>
+                      updateOrgQuery(searchParams, { party: isSelected ? null : party })
+                    }
+                    className={cn(
+                      partyDotColor(party),
+                      "h-full border-r border-background/80 transition-opacity last:border-r-0",
+                      activeParty && !isSelected ? "opacity-30 hover:opacity-60" : "opacity-90 hover:opacity-100",
+                    )}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
 
-        {/* View Toggle */}
-        <div
-          className="inline-flex rounded-md border border-border bg-background/70 p-0.5 text-xs"
-          role="tablist"
-          aria-label="Vyväxlare"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "ministers"}
-            onClick={() => updateOrgQuery(searchParams, { view: null })}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors",
-              viewMode === "ministers"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* Party filter */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Partifilter">
+            <span className="mr-1 text-[11px] text-muted-foreground">Parti:</span>
+            <button
+              type="button"
+              onClick={() => updateOrgQuery(searchParams, { party: null })}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                !activeParty
+                  ? "border-foreground/25 bg-accent text-foreground"
+                  : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+              )}
+            >
+              Alla ({totalMinisters})
+            </button>
+            {partyCounts.map(({ party, count }) => {
+              const isSelected = activeParty.toUpperCase() === party.toUpperCase();
+              return (
+                <button
+                  key={party}
+                  type="button"
+                  onClick={() =>
+                    updateOrgQuery(searchParams, { party: isSelected ? null : party })
+                  }
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    isSelected
+                      ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
+                      : "border-border/70 bg-background/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+                  )}
+                >
+                  <span className={cn("h-1.5 w-1.5 rounded-full", partyDotColor(party))} />
+                  <span>{party}</span>
+                  <span className="font-mono-nums text-[10px] opacity-70">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* View Toggle */}
+          <div
+            className="inline-flex rounded-md border border-border bg-background/70 p-0.5 text-xs"
+            role="tablist"
+            aria-label="Vyväxlare"
           >
-            <Users className="h-3.5 w-3.5" />
-            Statsråd
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "agencies"}
-            onClick={() => updateOrgQuery(searchParams, { view: "agencies" })}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors",
-              viewMode === "agencies"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Landmark className="h-3.5 w-3.5" />
-            Myndighetsomfattning &amp; KPI
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "ministers"}
+              onClick={() => updateOrgQuery(searchParams, { view: null })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors",
+                viewMode === "ministers"
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Users className="h-3.5 w-3.5" />
+              Statsråd
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "agencies"}
+              onClick={() => updateOrgQuery(searchParams, { view: "agencies" })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors",
+                viewMode === "agencies"
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Landmark className="h-3.5 w-3.5" />
+              Myndighetsomfattning &amp; KPI
+            </button>
+          </div>
         </div>
       </section>
 
@@ -224,17 +317,12 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                         {primeMinistersOffice.name}
                       </span>
                     </div>
-                    {primeMinister && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Leds av statsminister{" "}
-                        <span className="font-medium text-foreground">
-                          {primeMinister.fullName}
-                        </span>{" "}
-                        {primeMinister.party && `(${primeMinister.party})`}
-                      </p>
-                    )}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {departmentPlainScope(primeMinistersOffice.code)}
+                      {primeMinister ? ` · Leds av ${primeMinister.fullName}` : ""}
+                    </p>
                   </div>
-                  <span className="font-mono-nums text-[11px] text-muted-foreground">
+                  <span className="shrink-0 font-mono-nums text-[11px] text-muted-foreground">
                     {primeMinistersOffice.politicalStaff.length} statssekr.
                   </span>
                 </div>
@@ -253,13 +341,13 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                 </div>
               </button>
 
-              {/* SOLID LINE connector trunk (Direct command inside Regeringskansliet) */}
+              {/* SOLID LINE connector trunk */}
               <div className="flex flex-col items-center">
-                <div className="h-7 w-0.5 bg-sky-400/70" />
+                <div className="h-6 w-0.5 bg-sky-400/70" />
                 <span className="rounded border border-sky-500/30 bg-background px-2 py-0.5 text-[10px] font-medium text-sky-300">
                   Direkt ledning · Heldragen linje
                 </span>
-                <div className="h-5 w-0.5 bg-sky-400/70" />
+                <div className="h-4 w-0.5 bg-sky-400/70" />
               </div>
               <div className="h-0.5 w-[92%] bg-sky-400/40" />
             </div>
@@ -286,7 +374,6 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                       !matched && "opacity-35",
                     )}
                   >
-                    {/* Solid top stub connecting from horizontal trunk */}
                     <div className="mx-auto h-3 w-0.5 bg-sky-400/50" />
 
                     {/* Ministry Card (Level 2) */}
@@ -301,13 +388,18 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded border border-border bg-muted/70 px-1.5 py-0.5 font-mono-nums text-[10px] font-semibold text-foreground">
-                            {dept.code}
-                          </span>
-                          <h2 className="text-xs font-semibold leading-snug text-foreground">
-                            {dept.name}
-                          </h2>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded border border-border bg-muted/70 px-1.5 py-0.5 font-mono-nums text-[10px] font-semibold text-foreground">
+                              {dept.code}
+                            </span>
+                            <h2 className="text-xs font-semibold leading-snug text-foreground">
+                              {dept.name}
+                            </h2>
+                          </div>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {departmentPlainScope(dept.code)}
+                          </p>
                         </div>
                         <span className="shrink-0 font-mono-nums text-[10px] text-muted-foreground">
                           {dept.politicalStaff.length} stab
@@ -384,7 +476,7 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                       )}
                     </button>
 
-                    {/* DASHED CONNECTOR to Level 4: Independent Agencies (No ministerstyre!) */}
+                    {/* DASHED CONNECTOR to Level 4: Independent Agencies */}
                     <div className="mx-auto h-4 border-l-2 border-dashed border-amber-400/60" />
 
                     <button
@@ -448,6 +540,9 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                   <h2 className="mt-1 text-base font-semibold text-foreground">
                     {selectedNode.name}
                   </h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {departmentPlainScope(selectedNode.code)}
+                  </p>
                 </div>
                 {selectedSlug && (
                   <button
@@ -467,7 +562,7 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                   <div className="text-sm font-semibold text-foreground">
                     {selectedNode.kpis.pipeline.total}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">Kedjor</div>
+                  <div className="font-sans text-[10px] text-muted-foreground">Lagförslag</div>
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-foreground">
@@ -475,13 +570,13 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                       ? `${formatNumberSv(selectedNode.kpis.answerSla.avgResponseDays, 1)} d`
                       : "—"}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">Svars-SLA</div>
+                  <div className="font-sans text-[10px] text-muted-foreground">Svarstid</div>
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-amber-300">
                     {selectedNode.agencies.length}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">Myndigheter</div>
+                  <div className="font-sans text-[10px] text-muted-foreground">Myndigheter</div>
                 </div>
               </div>
 
@@ -541,7 +636,7 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                 </div>
               </div>
 
-              {/* LEVEL 3: Political Staff (Statssekreterare) */}
+              {/* LEVEL 3: Political Staff */}
               <div className="mt-5">
                 <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <UserCheck className="h-3.5 w-3.5 text-indigo-400" />
@@ -577,7 +672,7 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                 )}
               </div>
 
-              {/* LEVEL 4: Independent Agencies (Dashed Border Notice) */}
+              {/* LEVEL 4: Independent Agencies */}
               <div className="mt-5">
                 <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
                   <Landmark className="h-3.5 w-3.5" />
@@ -586,7 +681,8 @@ export default function OrgChartPage({ searchParams }: PageProps) {
                 <p className="mt-1 flex items-start gap-1.5 text-[11px] text-muted-foreground">
                   <Info className="mt-0.5 h-3 w-3 shrink-0 text-amber-400/80" />
                   <span>
-                    Styrs kollektivt av regeringen, aldrig av enskilt statsråd (RF 12 kap. 2 §).
+                    Styrs kollektivt av hela regeringen via regleringsbrev — aldrig av en enskild
+                    minister (RF 12 kap. 2 §).
                   </span>
                 </p>
 

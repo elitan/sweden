@@ -7,6 +7,20 @@
 'created_at' = "chrono::DateTime<chrono::Utc>"
 'updated_at' = "chrono::DateTime<chrono::Utc>"
 
+[macros.table-overrides.'ai_batch_items']
+'id' = "uuid::Uuid"
+'batch_id' = "uuid::Uuid"
+'document_id' = "uuid::Uuid"
+'status' = "crate::db::AiBatchItemStatus"
+'created_at' = "chrono::DateTime<chrono::Utc>"
+
+[macros.table-overrides.'ai_batches']
+'id' = "uuid::Uuid"
+'status' = "crate::db::AiBatchStatus"
+'created_at' = "chrono::DateTime<chrono::Utc>"
+'finished_at' = "chrono::DateTime<chrono::Utc>"
+'updated_at' = "chrono::DateTime<chrono::Utc>"
+
 [macros.table-overrides.'chain_documents']
 'id' = "uuid::Uuid"
 'chain_id' = "uuid::Uuid"

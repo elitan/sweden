@@ -1,9 +1,9 @@
-//! RPC handlers for sync status and on-demand job enqueueing.
+//! RPC handlers for sync status, on-demand sync runs, and Opper batch polling.
 
 use northstack::{Ctx, RpcResult};
 
 use super::db;
-use super::jobs::RunSyncJob;
+use super::jobs::{PollBatchesJob, RunSyncJob};
 use super::pipeline;
 use super::types::*;
 use crate::AppState;
@@ -29,4 +29,11 @@ pub async fn trigger(ctx: Ctx<AppState>, input: TriggerSyncInput) -> RpcResult<T
         enqueued: true,
         mode,
     })
+}
+
+pub async fn poll_batches(ctx: Ctx<AppState>, _input: ()) -> RpcResult<PollBatchesOutput> {
+    let mut tx = northstack::db::begin(&ctx.state.db).await?;
+    northstack::enqueue(&mut *tx, &PollBatchesJob).await?;
+    tx.commit().await?;
+    Ok(PollBatchesOutput { enqueued: true })
 }

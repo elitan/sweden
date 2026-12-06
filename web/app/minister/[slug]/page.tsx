@@ -17,6 +17,7 @@ import {
   STAGE_META,
   STAGE_ORDER,
   type StageKey,
+  departmentPlainScope,
   docTypeBadgeClass,
   docTypeLabel,
   formatNumberSv,
@@ -135,6 +136,11 @@ export default function MinisterScorecardPage({
                   </>
                 )}
               </p>
+              {department && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Sakområde: {departmentPlainScope(department.code)}
+                </p>
+              )}
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 {currentTenure && (
                   <span className="inline-flex items-center gap-1 font-mono-nums">
@@ -209,6 +215,74 @@ export default function MinisterScorecardPage({
           </div>
         )}
       </section>
+
+      {/* Operational Cockpit Strip (Quick At-a-Glance for Ministers, Press Secretaries & Journalists) */}
+      {department && (
+        <section
+          aria-label="Operativ lägesbild för departementet"
+          className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card/65 p-3.5 sm:grid-cols-4"
+        >
+          <div className="rounded-lg border border-border/70 bg-background/55 px-3 py-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Beredning (Regeringskansliet)
+            </span>
+            <div className="mt-1 font-mono-nums text-lg font-semibold text-foreground">
+              {departmentKpis.pipeline.dir +
+                departmentKpis.pipeline.sou +
+                departmentKpis.pipeline.remiss +
+                departmentKpis.pipeline.lagradsremiss}
+            </div>
+            <p className="text-[10px] text-muted-foreground">Dir · SOU · Remiss · Lagråd</p>
+          </div>
+          <div className="rounded-lg border border-border/70 bg-background/55 px-3 py-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Hos riksdagen &amp; beslutat
+            </span>
+            <div className="mt-1 font-mono-nums text-lg font-semibold text-sky-300">
+              {departmentKpis.pipeline.prop +
+                departmentKpis.pipeline.bet +
+                departmentKpis.pipeline.sfs}
+            </div>
+            <p className="text-[10px] text-muted-foreground">Prop · Betänkande · SFS</p>
+          </div>
+          <div
+            className={cn(
+              "rounded-lg border px-3 py-2",
+              departmentKpis.answerSla.unansweredCount > 0
+                ? "border-amber-500/35 bg-amber-500/[0.06]"
+                : "border-border/70 bg-background/55",
+            )}
+          >
+            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Obesvarade riksdagsfrågor
+            </span>
+            <div
+              className={cn(
+                "mt-1 font-mono-nums text-lg font-semibold",
+                departmentKpis.answerSla.unansweredCount > 0
+                  ? "text-amber-300"
+                  : "text-emerald-400",
+              )}
+            >
+              {departmentKpis.answerSla.unansweredCount}
+            </div>
+            <p className="text-[10px] text-muted-foreground">
+              {departmentKpis.answerSla.unansweredCount > 0
+                ? "Väntar på skriftligt eller muntligt svar"
+                : "Inga öppna frågor i urvalet"}
+            </p>
+          </div>
+          <div className="rounded-lg border border-border/70 bg-background/55 px-3 py-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Myndighetsomfattning
+            </span>
+            <div className="mt-1 font-mono-nums text-lg font-semibold text-amber-300">
+              {agencyCount} st
+            </div>
+            <p className="text-[10px] text-muted-foreground">Fristående (RF 12 kap. 2 §)</p>
+          </div>
+        </section>
+      )}
 
       {/* KPI Cards Strip (Department KPIs + Personal Question SLA) */}
       <section aria-label="Nyckeltal för departement och statsråd" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -321,11 +395,12 @@ export default function MinisterScorecardPage({
           )}
         </div>
 
-        {/* 7-Stage Pipeline Strip */}
+        {/* 7-Stage Pipeline Strip (Plain-Swedish + Official Codes) */}
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {STAGE_ORDER.map((stage) => {
             const count = departmentKpis.pipeline[stage];
             const isSelected = selectedStage === stage;
+            const meta = STAGE_META[stage];
             return (
               <button
                 key={stage}
@@ -339,12 +414,15 @@ export default function MinisterScorecardPage({
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    {STAGE_META[stage].short}
+                  <span className="font-mono-nums text-[10px] font-medium text-muted-foreground">
+                    {meta.step}. {meta.short}
                   </span>
-                  <span className={cn("h-2 w-2 rounded-full", STAGE_META[stage].barColor)} />
+                  <span className={cn("h-2 w-2 rounded-full", meta.barColor)} />
                 </div>
-                <div className="mt-1.5 font-mono-nums text-xl font-semibold text-foreground">
+                <div className="mt-0.5 text-[11px] font-medium text-foreground">
+                  {meta.plainTitle}
+                </div>
+                <div className="mt-1 font-mono-nums text-xl font-semibold text-foreground">
                   {count}
                 </div>
               </button>

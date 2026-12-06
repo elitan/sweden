@@ -10,6 +10,7 @@ use super::db;
 use super::kpi::{self, ChainKpiRow, DocKpiRow, MIN_CYCLE_TIME_SAMPLES};
 use super::types::*;
 use crate::AppState;
+use crate::features::sync::batch::{self, EnrichmentExecutionMode};
 use crate::features::sync::db as sync_db;
 use crate::features::sync::enrichment::{CURRENT_PROMPT_VERSION, OpperClient};
 
@@ -21,13 +22,14 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
     let pool = &ctx.state.db;
     let as_of = Utc::now().date_naive();
 
-    let (departments, tenures, agencies, chains, docs, latest_successful_sync) = tokio::try_join!(
+    let (departments, tenures, agencies, chains, docs, latest_successful_sync, featured_rows) = tokio::try_join!(
         db::list_active_departments(pool),
         db::list_current_tenures(pool),
         db::list_all_agencies(pool),
         db::list_all_chains_for_kpi(pool),
         db::list_all_docs_for_kpi(pool),
         db::get_latest_successful_sync(pool),
+        db::list_featured_cases(pool, 60),
     )?;
 
     let mut ministers_by_dept: HashMap<Uuid, Vec<MinisterBadge>> = HashMap::new();
@@ -145,15 +147,50 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         total_agencies: agencies.len() as i64,
         total_chains: chains.len() as i64,
         total_documents: docs.len() as i64,
+        overall_pipeline: kpi::compute_pipeline_counts(&all_chain_rows),
         overall_cycle_time: kpi::compute_cycle_time(&all_chain_rows, MIN_CYCLE_TIME_SAMPLES),
         overall_answer_sla: kpi::compute_answer_sla(&all_doc_rows),
         overall_friction: kpi::compute_friction_counts(&all_chain_rows),
     };
 
+    let featured_cases: Vec<FeaturedCaseItem> = featured_rows
+        .into_iter()
+        .map(|r| {
+            let cycle_time_days = r.decided_date.and_then(|dec| {
+                let days = (dec - r.started_date).num_days();
+                if days > 0 { Some(days) } else { None }
+            });
+            let ai_impacts: Vec<String> = r
+                .ai_impacts_json
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            FeaturedCaseItem {
+                id: r.id,
+                slug: r.slug,
+                title: r.title,
+                current_stage: r.current_stage,
+                department_code: r.department_code,
+                department_name: r.department_name,
+                department_slug: r.department_slug,
+                started_date: r.started_date,
+                latest_date: r.latest_date,
+                decided_date: r.decided_date,
+                cycle_time_days,
+                document_count: r.document_count,
+                friction_rating: r.friction_rating.map(FrictionLevel::from),
+                primary_code: r.primary_code,
+                ai_headline: r.ai_headline,
+                ai_summary: r.ai_summary,
+                ai_impacts,
+            }
+        })
+        .collect();
+
     Ok(OverviewOutput {
         summary,
         latest_successful_sync,
         departments: dept_rows,
+        featured_cases,
         parties: parties_set.into_iter().collect(),
     })
 }
@@ -610,19 +647,37 @@ pub async fn case_detail(
 
 pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
     let pool = &ctx.state.db;
-    let (recent_runs, counts) = tokio::try_join!(
+    let (recent_runs, ai_batches, counts) = tokio::try_join!(
         sync_db::list_sync_runs(pool, 20),
+        sync_db::list_recent_ai_batches(pool, 20),
         db::fetch_status_counts(pool),
     )?;
     let latest_run = recent_runs.first().cloned();
+    let exec_mode = batch::resolve_execution_mode();
     let ai_client = OpperClient::from_env();
-    let opper_configured = ai_client.is_some();
-    let ai_provider_label = match ai_client.as_ref().map(OpperClient::provider_name) {
-        Some("openrouter") => "OpenRouter (strukturerad JSON Schema)",
+    let opper_configured = exec_mode != EnrichmentExecutionMode::Disabled;
+    let ai_mode = match exec_mode {
+        EnrichmentExecutionMode::OpperBatch => "batch",
+        EnrichmentExecutionMode::Synchronous => "sync",
+        EnrichmentExecutionMode::Disabled => "disabled",
+    }
+    .to_string();
+    let ai_provider_label = match (
+        exec_mode,
+        ai_client.as_ref().map(OpperClient::provider_name),
+    ) {
+        (EnrichmentExecutionMode::OpperBatch, _) => {
+            "Opper.ai Batch API (/v3/batches · ~50 % rabatt)"
+        }
+        (_, Some("openrouter")) => "OpenRouter (synkron JSON Schema)",
         _ => "Opper.ai (strukturerad JSON-output)",
     };
-    let ai_provider_url = match ai_client.as_ref().map(OpperClient::provider_name) {
-        Some("openrouter") => "https://openrouter.ai",
+    let ai_provider_url = match (
+        exec_mode,
+        ai_client.as_ref().map(OpperClient::provider_name),
+    ) {
+        (EnrichmentExecutionMode::OpperBatch, _) => "https://api.opper.ai",
+        (_, Some("openrouter")) => "https://openrouter.ai",
         _ => "https://api.opper.ai",
     };
 
@@ -707,6 +762,8 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
     Ok(StatusOutput {
         latest_run,
         recent_runs,
+        ai_batches,
+        ai_mode,
         counts: SystemCounts {
             departments: counts.departments,
             active_ministers: counts.active_ministers,
@@ -720,7 +777,8 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
         data_sources,
         opper_configured,
         prompt_version: CURRENT_PROMPT_VERSION.to_string(),
-        cron_schedule: "0 0 */6 * * * (var 6:e timme UTC)".to_string(),
+        cron_schedule: "0 0 */6 * * * (synk var 6:e timme) · 0 */15 * * * * (batch-pollning)"
+            .to_string(),
         methodology,
     })
 }

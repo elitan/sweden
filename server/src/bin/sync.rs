@@ -43,8 +43,31 @@ async fn main() -> anyhow::Result<()> {
     let database_url =
         env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:data/dev.db".to_string());
 
-    let mode = env::args()
-        .nth(1)
+    let arg1 = env::args().nth(1);
+    if matches!(arg1.as_deref(), Some("poll-batches" | "--poll-batches")) {
+        let pool = northstack::db::connect(&database_url, 4)
+            .await
+            .with_context(|| format!("connecting to {database_url}"))?;
+        northstack::migrate(&pool, &server::MIGRATOR)
+            .await
+            .context("applying database migrations")?;
+        let Some(client) = server::features::sync::batch::OpperBatchClient::from_env() else {
+            println!("poll-batches skipped: OPPER_API_KEY is not set");
+            return Ok(());
+        };
+        let report =
+            server::features::sync::batch::poll_and_apply_active_batches(&pool, &client).await?;
+        println!(
+            "poll-batches finished: polled={} completed={} applied={} errors={}",
+            report.batches_polled,
+            report.batches_completed,
+            report.enrichments_applied,
+            report.item_errors,
+        );
+        return Ok(());
+    }
+
+    let mode = arg1
         .map(|arg| match arg.trim().to_lowercase().as_str() {
             "full" | "--full" => SyncRunMode::Full,
             _ => SyncRunMode::Sample,

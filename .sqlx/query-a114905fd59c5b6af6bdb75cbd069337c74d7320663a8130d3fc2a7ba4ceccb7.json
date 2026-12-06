@@ -1,0 +1,194 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, provider, external_batch_id, model, prompt_version, status,\n                request_count, completed_count, failed_count, applied_count,\n                actual_cost_usd, error_message, created_at, finished_at, updated_at\n         FROM ai_batches\n         WHERE status IN ('submitted', 'in_progress', 'finalizing')\n         ORDER BY created_at ASC, id ASC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "provider",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "external_batch_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "external_batch_id"
+          }
+        }
+      },
+      {
+        "name": "model",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "name": "prompt_version",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "prompt_version"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "request_count",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "request_count"
+          }
+        }
+      },
+      {
+        "name": "completed_count",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "completed_count"
+          }
+        }
+      },
+      {
+        "name": "failed_count",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "failed_count"
+          }
+        }
+      },
+      {
+        "name": "applied_count",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "applied_count"
+          }
+        }
+      },
+      {
+        "name": "actual_cost_usd",
+        "ordinal": 10,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "actual_cost_usd"
+          }
+        }
+      },
+      {
+        "name": "error_message",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "error_message"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 12,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 13,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 14,
+        "type_info": "Datetime",
+        "origin": {
+          "Table": {
+            "table": "ai_batches",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a114905fd59c5b6af6bdb75cbd069337c74d7320663a8130d3fc2a7ba4ceccb7"
+}

@@ -486,6 +486,78 @@ pub async fn list_case_timeline(
     .await
 }
 
+pub struct FeaturedCaseRow {
+    pub id: Uuid,
+    pub slug: String,
+    pub title: String,
+    pub current_stage: LegislativeChainCurrentStage,
+    pub department_code: Option<String>,
+    pub department_name: Option<String>,
+    pub department_slug: Option<String>,
+    pub started_date: NaiveDate,
+    pub latest_date: NaiveDate,
+    pub decided_date: Option<NaiveDate>,
+    pub friction_rating: Option<LegislativeChainFrictionRating>,
+    pub document_count: i64,
+    pub primary_code: Option<String>,
+    pub ai_headline: Option<String>,
+    pub ai_summary: Option<String>,
+    pub ai_impacts_json: Option<serde_json::Value>,
+}
+
+/// Recent legislative chains across all stages, prioritizing AI-enriched and multi-stage cases
+/// for the visual "Så blir en idé till lag" funnel & plain-Swedish highlights on `/`.
+pub async fn list_featured_cases(
+    db: &SqlitePool,
+    limit: i64,
+) -> sqlx::Result<Vec<FeaturedCaseRow>> {
+    let pv = CURRENT_PROMPT_VERSION;
+    sqlx::query_as!(
+        FeaturedCaseRow,
+        r#"SELECT c.id, c.slug, c.title, c.current_stage,
+                  dept.code AS "department_code: String",
+                  dept.name AS "department_name: String",
+                  dept.slug AS "department_slug: String",
+                  c.started_date, c.latest_date, c.decided_date, c.friction_rating,
+                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS "document_count!: i64",
+                  (SELECT d.canonical_code FROM chain_documents cd
+                   JOIN documents d ON d.id = cd.document_id
+                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL
+                   ORDER BY d.published_date DESC, d.id DESC
+                   LIMIT 1) AS "primary_code: String",
+                  (SELECT e.headline FROM chain_documents cd
+                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   WHERE cd.chain_id = c.id
+                   ORDER BY e.created_at DESC
+                   LIMIT 1) AS "ai_headline: String",
+                  (SELECT e.summary FROM chain_documents cd
+                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   WHERE cd.chain_id = c.id
+                   ORDER BY e.created_at DESC
+                   LIMIT 1) AS "ai_summary: String",
+                  (SELECT e.impacts_json FROM chain_documents cd
+                   JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+                   WHERE cd.chain_id = c.id
+                   ORDER BY e.created_at DESC
+                   LIMIT 1) AS "ai_impacts_json: serde_json::Value"
+           FROM legislative_chains c
+           LEFT JOIN departments dept ON dept.id = c.department_id
+           ORDER BY
+             CASE WHEN EXISTS (
+               SELECT 1 FROM chain_documents cd
+               JOIN document_enrichments e ON e.document_id = cd.document_id AND e.prompt_version = $1
+               WHERE cd.chain_id = c.id
+             ) THEN 0 ELSE 1 END ASC,
+             c.latest_date DESC,
+             c.id DESC
+           LIMIT $2"#,
+        pv,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
 pub struct StatusCountsRow {
     pub departments: i64,
     pub active_ministers: i64,

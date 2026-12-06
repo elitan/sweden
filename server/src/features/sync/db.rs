@@ -6,10 +6,10 @@ use sqlx::{SqliteExecutor, SqlitePool};
 use uuid::Uuid;
 
 use crate::db::{
-    ChainDocumentLinkSource, ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating,
-    DocumentOutcome, DocumentSourceSystem, LegislativeChainCurrentStage,
-    LegislativeChainFrictionRating, SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger,
-    TenureRoleKind,
+    AiBatch, AiBatchItem, AiBatchItemStatus, AiBatchStatus, ChainDocumentLinkSource,
+    ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating, DocumentOutcome,
+    DocumentSourceSystem, LegislativeChainCurrentStage, LegislativeChainFrictionRating, SyncRun,
+    SyncRunMode, SyncRunStatus, SyncRunTrigger, TenureRoleKind,
 };
 use crate::features::sync::chain_linker::LinkableDocument;
 
@@ -646,7 +646,15 @@ pub async fn list_unenriched_in_top_window(
          FROM top_docs t
          LEFT JOIN document_enrichments e
            ON e.document_id = t.id AND e.prompt_version = $1
-         WHERE e.id IS NULL",
+         WHERE e.id IS NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM ai_batch_items bi
+             JOIN ai_batches b ON b.id = bi.batch_id
+             WHERE bi.document_id = t.id
+               AND b.prompt_version = $1
+               AND b.status IN ('submitted', 'in_progress', 'finalizing')
+           )",
         prompt_version,
         window_limit,
     )
@@ -667,6 +675,14 @@ pub async fn list_unenriched_documents(
            ON e.document_id = d.id AND e.prompt_version = $1
          WHERE e.id IS NULL
            AND d.doc_type IN ('prop', 'bet', 'lagradsremiss', 'remiss', 'sou', 'dir', 'sfs')
+           AND NOT EXISTS (
+             SELECT 1
+             FROM ai_batch_items bi
+             JOIN ai_batches b ON b.id = bi.batch_id
+             WHERE bi.document_id = d.id
+               AND b.prompt_version = $1
+               AND b.status IN ('submitted', 'in_progress', 'finalizing')
+           )
          ORDER BY
            CASE d.doc_type
              WHEN 'prop' THEN 1
@@ -685,6 +701,155 @@ pub async fn list_unenriched_documents(
     )
     .fetch_all(db)
     .await
+}
+
+pub async fn insert_ai_batch<'e>(
+    db: impl SqliteExecutor<'e>,
+    provider: &str,
+    external_batch_id: &str,
+    model: &str,
+    prompt_version: &str,
+    status: AiBatchStatus,
+    request_count: i64,
+) -> sqlx::Result<Uuid> {
+    let id = Uuid::now_v7();
+    let row = sqlx::query!(
+        "INSERT INTO ai_batches (id, provider, external_batch_id, model, prompt_version, status, request_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id",
+        id,
+        provider,
+        external_batch_id,
+        model,
+        prompt_version,
+        status,
+        request_count,
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(row.id)
+}
+
+pub async fn insert_ai_batch_item<'e>(
+    db: impl SqliteExecutor<'e>,
+    batch_id: Uuid,
+    document_id: Uuid,
+    custom_id: &str,
+) -> sqlx::Result<()> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO ai_batch_items (id, batch_id, document_id, custom_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT(batch_id, document_id) DO NOTHING",
+        id,
+        batch_id,
+        document_id,
+        custom_id,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_active_ai_batches(db: &SqlitePool) -> sqlx::Result<Vec<AiBatch>> {
+    sqlx::query_as!(
+        AiBatch,
+        "SELECT id, provider, external_batch_id, model, prompt_version, status,
+                request_count, completed_count, failed_count, applied_count,
+                actual_cost_usd, error_message, created_at, finished_at, updated_at
+         FROM ai_batches
+         WHERE status IN ('submitted', 'in_progress', 'finalizing')
+         ORDER BY created_at ASC, id ASC"
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_recent_ai_batches(db: &SqlitePool, limit: i64) -> sqlx::Result<Vec<AiBatch>> {
+    sqlx::query_as!(
+        AiBatch,
+        "SELECT id, provider, external_batch_id, model, prompt_version, status,
+                request_count, completed_count, failed_count, applied_count,
+                actual_cost_usd, error_message, created_at, finished_at, updated_at
+         FROM ai_batches
+         ORDER BY created_at DESC, id DESC
+         LIMIT $1",
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn list_ai_batch_items(
+    db: &SqlitePool,
+    batch_id: Uuid,
+) -> sqlx::Result<Vec<AiBatchItem>> {
+    sqlx::query_as!(
+        AiBatchItem,
+        "SELECT id, batch_id, document_id, custom_id, status, error_message, created_at
+         FROM ai_batch_items
+         WHERE batch_id = $1
+         ORDER BY id ASC",
+        batch_id,
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn update_ai_batch_item_status<'e>(
+    db: impl SqliteExecutor<'e>,
+    item_id: Uuid,
+    status: AiBatchItemStatus,
+    error_message: Option<&str>,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE ai_batch_items
+         SET status = $2, error_message = $3
+         WHERE id = $1",
+        item_id,
+        status,
+        error_message,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn update_ai_batch_status<'e>(
+    db: impl SqliteExecutor<'e>,
+    batch_id: Uuid,
+    status: AiBatchStatus,
+    completed_count: i64,
+    failed_count: i64,
+    applied_count: i64,
+    actual_cost_usd: Option<f64>,
+    error_message: Option<&str>,
+    mark_finished: bool,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE ai_batches
+         SET status = $2,
+             completed_count = $3,
+             failed_count = $4,
+             applied_count = $5,
+             actual_cost_usd = COALESCE($6, actual_cost_usd),
+             error_message = COALESCE($7, error_message),
+             finished_at = CASE WHEN $8 THEN COALESCE(finished_at, strftime('%Y-%m-%dT%H:%M:%f+00:00')) ELSE finished_at END,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')
+         WHERE id = $1",
+        batch_id,
+        status,
+        completed_count,
+        failed_count,
+        applied_count,
+        actual_cost_usd,
+        error_message,
+        mark_finished,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

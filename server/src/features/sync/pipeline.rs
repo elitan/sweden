@@ -16,6 +16,9 @@ use uuid::Uuid;
 use crate::db::{SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger};
 use crate::features::sync::adapters::agencies::{AgencyAdapter, SeedAgencyAdapter};
 use crate::features::sync::adapters::{g0v, riksdagen};
+use crate::features::sync::batch::{
+    self, BatchEnrichmentClient, EnrichmentExecutionMode, OpperBatchClient,
+};
 use crate::features::sync::chain_linker;
 use crate::features::sync::db::{self, FinishSyncRunParams, UpsertDocumentParams};
 use crate::features::sync::enrichment::{
@@ -36,25 +39,55 @@ pub fn mode_from_env() -> SyncRunMode {
     }
 }
 
-/// Run the full live sync pipeline using default adapters and optional `OPPER_API_KEY`.
+/// Run the full live sync pipeline using default adapters.
+///
+/// Automatically selects Opper.ai `/v3/batches` (~50% lower cost) when `OPPER_API_KEY` is set
+/// (unless overridden with `OPPER_ENRICH_MODE=sync`), or synchronous calls when `OPENROUTER_API_KEY`
+/// is configured.
 pub async fn run_live_sync(
     pool: &SqlitePool,
     mode: SyncRunMode,
     trigger: SyncRunTrigger,
 ) -> anyhow::Result<SyncRun> {
-    let opper = OpperClient::from_env();
-    let client_ref: Option<&dyn EnrichmentClient> =
-        opper.as_ref().map(|c| c as &dyn EnrichmentClient);
-    run_sync_with_options(pool, mode, trigger, &SeedAgencyAdapter, client_ref).await
+    match batch::resolve_execution_mode() {
+        EnrichmentExecutionMode::OpperBatch => {
+            let batch_client = OpperBatchClient::from_env();
+            let batch_ref: Option<&dyn BatchEnrichmentClient> = batch_client
+                .as_ref()
+                .map(|c| c as &dyn BatchEnrichmentClient);
+            run_sync_with_adapters(pool, mode, trigger, &SeedAgencyAdapter, None, batch_ref).await
+        }
+        EnrichmentExecutionMode::Synchronous => {
+            let sync_client = OpperClient::from_env();
+            let sync_ref: Option<&dyn EnrichmentClient> =
+                sync_client.as_ref().map(|c| c as &dyn EnrichmentClient);
+            run_sync_with_adapters(pool, mode, trigger, &SeedAgencyAdapter, sync_ref, None).await
+        }
+        EnrichmentExecutionMode::Disabled => {
+            run_sync_with_adapters(pool, mode, trigger, &SeedAgencyAdapter, None, None).await
+        }
+    }
 }
 
-/// Run the sync pipeline with injectable agency and AI enrichment adapters.
+/// Run the sync pipeline with injectable agency and synchronous AI enrichment adapters.
 pub async fn run_sync_with_options(
     pool: &SqlitePool,
     mode: SyncRunMode,
     trigger: SyncRunTrigger,
     agency_adapter: &dyn AgencyAdapter,
     enrichment_client: Option<&dyn EnrichmentClient>,
+) -> anyhow::Result<SyncRun> {
+    run_sync_with_adapters(pool, mode, trigger, agency_adapter, enrichment_client, None).await
+}
+
+/// Run the sync pipeline with full injectable control over agency, sync AI, and batch AI adapters.
+pub async fn run_sync_with_adapters(
+    pool: &SqlitePool,
+    mode: SyncRunMode,
+    trigger: SyncRunTrigger,
+    agency_adapter: &dyn AgencyAdapter,
+    enrichment_client: Option<&dyn EnrichmentClient>,
+    batch_client: Option<&dyn BatchEnrichmentClient>,
 ) -> anyhow::Result<SyncRun> {
     let run_id = {
         let mut tx = northstack::db::begin(pool).await?;
@@ -483,43 +516,95 @@ pub async fn run_sync_with_options(
         tx.commit().await?;
     }
 
-    // 10. Structured AI enrichment via Opper.ai / OpenRouter (0 calls for already-enriched docs)
+    // 10. Structured AI enrichment: Opper.ai `/v3/batches` (~50% lower cost) OR synchronous client
     let (enrich_limit, sample_window) = match mode {
         SyncRunMode::Sample => (20_i64, true),
-        SyncRunMode::Full => (60_i64, false),
+        SyncRunMode::Full => (100_i64, false),
     };
-    let enrich_report = enrichment::enrich_pending_documents_scoped(
-        pool,
-        enrichment_client,
-        CURRENT_PROMPT_VERSION,
-        enrich_limit,
-        sample_window,
-    )
-    .await?;
 
-    source_summary.insert(
-        "opper_ai".to_string(),
-        if enrich_report.skipped_no_key {
-            json!({
-                "status": "skipped",
-                "reason": "OPPER_API_KEY / OPENROUTER_API_KEY not configured",
-                "prompt_version": CURRENT_PROMPT_VERSION,
-            })
-        } else {
-            json!({
-                "status": if enrich_report.errors == 0 { "ok" } else { "partial" },
-                "model": enrichment_client.map(|c| c.model_name()).unwrap_or("unknown"),
-                "prompt_version": CURRENT_PROMPT_VERSION,
-                "attempted": enrich_report.attempted,
-                "created": enrich_report.created,
-                "errors": enrich_report.errors,
-            })
-        },
-    );
+    let (enrichments_created, enrichment_errors) = if let Some(bc) = batch_client {
+        match batch::run_batch_enrichment_cycle(
+            pool,
+            bc,
+            CURRENT_PROMPT_VERSION,
+            enrich_limit,
+            sample_window,
+        )
+        .await
+        {
+            Ok(br) => {
+                source_summary.insert(
+                    "opper_ai".to_string(),
+                    json!({
+                        "status": if br.item_errors == 0 { "ok" } else { "partial" },
+                        "mode": "batch",
+                        "model": bc.model_name(),
+                        "prompt_version": CURRENT_PROMPT_VERSION,
+                        "batches_polled": br.batches_polled,
+                        "batches_completed": br.batches_completed,
+                        "applied": br.enrichments_applied,
+                        "submitted_batch_id": br.submitted_batch_id,
+                        "submitted_requests": br.submitted_requests,
+                        "errors": br.item_errors,
+                    }),
+                );
+                if br.item_errors > 0 {
+                    had_partial_warning = true;
+                }
+                (br.enrichments_applied, br.item_errors)
+            }
+            Err(err) => {
+                warn!(error = %err, "Opper batch enrichment failed; sync continues");
+                had_partial_warning = true;
+                source_summary.insert(
+                    "opper_ai".to_string(),
+                    json!({
+                        "status": "degraded",
+                        "mode": "batch",
+                        "prompt_version": CURRENT_PROMPT_VERSION,
+                        "error": err.to_string(),
+                    }),
+                );
+                (0, 1)
+            }
+        }
+    } else {
+        let enrich_report = enrichment::enrich_pending_documents_scoped(
+            pool,
+            enrichment_client,
+            CURRENT_PROMPT_VERSION,
+            enrich_limit,
+            sample_window,
+        )
+        .await?;
 
-    if enrich_report.errors > 0 {
-        had_partial_warning = true;
-    }
+        source_summary.insert(
+            "opper_ai".to_string(),
+            if enrich_report.skipped_no_key {
+                json!({
+                    "status": "skipped",
+                    "mode": "disabled",
+                    "reason": "OPPER_API_KEY / OPENROUTER_API_KEY not configured",
+                    "prompt_version": CURRENT_PROMPT_VERSION,
+                })
+            } else {
+                json!({
+                    "status": if enrich_report.errors == 0 { "ok" } else { "partial" },
+                    "mode": "sync",
+                    "model": enrichment_client.map(|c| c.model_name()).unwrap_or("unknown"),
+                    "prompt_version": CURRENT_PROMPT_VERSION,
+                    "attempted": enrich_report.attempted,
+                    "created": enrich_report.created,
+                    "errors": enrich_report.errors,
+                })
+            },
+        );
+
+        if enrich_report.errors > 0 {
+            had_partial_warning = true;
+        }
+        (enrich_report.created, enrich_report.errors)
+    };
 
     let final_status = if had_partial_warning {
         SyncRunStatus::Partial
@@ -541,8 +626,8 @@ pub async fn run_sync_with_options(
                 documents_inserted,
                 documents_updated,
                 chains_upserted,
-                enrichments_created: enrich_report.created,
-                enrichment_errors: enrich_report.errors,
+                enrichments_created,
+                enrichment_errors,
                 source_summary: serde_json::Value::Object(source_summary),
                 error_message: None,
             },

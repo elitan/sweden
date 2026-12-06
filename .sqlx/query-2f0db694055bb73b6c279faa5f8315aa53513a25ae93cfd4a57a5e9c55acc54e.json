@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE ai_batch_items\n         SET status = $2, error_message = $3\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "2f0db694055bb73b6c279faa5f8315aa53513a25ae93cfd4a57a5e9c55acc54e"
+}
