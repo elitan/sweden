@@ -35,7 +35,7 @@ export default function StatusPage() {
 
   return (
     <div className="space-y-14">
-      <title>Driftstatus · Regeringskollen</title>
+      <title>Driftstatus · Sweden</title>
       <PageIntro
         eyebrow={
           latestRun ? (

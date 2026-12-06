@@ -10,10 +10,162 @@ use serde_json::{Value, json};
 use chrono::NaiveDate;
 
 use crate::db::{DocumentDocType, DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic};
+use ts_rs::TS;
 
 /// Current prompt version key stored in `document_enrichments.prompt_version`.
 /// Bump this only when intentionally re-enriching existing documents under a new prompt.
-pub const CURRENT_PROMPT_VERSION: &str = "v3";
+pub const CURRENT_PROMPT_VERSION: &str = "v4";
+
+/// Canonical audience groups ("Vem påverkas") for structured filtering and badges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AffectedGroup {
+    Medborgare,
+    BarnFamilj,
+    Pensionarer,
+    Studerande,
+    Foretag,
+    Kommuner,
+    Regioner,
+    Myndigheter,
+    UtlandskaMedborgare,
+    Civilsamhalle,
+}
+
+/// Deterministic fallback that derives canonical affected groups from free-text `explainer.affected`
+/// (used for v2/v3 enrichments that predate structured `affected_groups`).
+pub fn derive_affected_groups_from_text(text: &str) -> Vec<AffectedGroup> {
+    let lower = text.to_lowercase();
+    let mut out = Vec::new();
+    let rules: &[(&[&str], AffectedGroup)] = &[
+        (
+            &[
+                "privatperson",
+                "medborgare",
+                "hushåll",
+                "konsument",
+                "invånare",
+                "allmänhet",
+                "bilägare",
+                "skattebetalare",
+                "boende",
+                "hyresgäst",
+                "patient",
+                "arbetstagare",
+                "löntagare",
+            ],
+            AffectedGroup::Medborgare,
+        ),
+        (
+            &[
+                "barn",
+                "föräld",
+                "familj",
+                "ungdom",
+                "förskol",
+                "vårdnadshav",
+            ],
+            AffectedGroup::BarnFamilj,
+        ),
+        (
+            &["pensionär", "äldre", "äldreomsorg", "ålderspension"],
+            AffectedGroup::Pensionarer,
+        ),
+        (
+            &[
+                "elev",
+                "student",
+                "studerande",
+                "skol",
+                "universitet",
+                "högskol",
+                "forskare",
+            ],
+            AffectedGroup::Studerande,
+        ),
+        (
+            &[
+                "företag",
+                "näringsliv",
+                "arbetsgivare",
+                "bank",
+                "bolag",
+                "bransch",
+                "handlare",
+                "åkeri",
+                "lantbruk",
+                "jordbruk",
+                "producent",
+                "operatör",
+                "leverantör",
+                "verksamhetsutövare",
+            ],
+            AffectedGroup::Foretag,
+        ),
+        (&["kommun", "socialtjänst"], AffectedGroup::Kommuner),
+        (
+            &["region", "sjukvård", "hälso- och sjukvård", "vårdgivare"],
+            AffectedGroup::Regioner,
+        ),
+        (
+            &[
+                "myndighet",
+                "polis",
+                "domstol",
+                "åklagar",
+                "kriminalvård",
+                "skatteverk",
+                "försäkringskass",
+                "tullverk",
+                "migrationsverk",
+                "försvarsmakt",
+                "staten",
+                "statliga",
+                "tillsyn",
+            ],
+            AffectedGroup::Myndigheter,
+        ),
+        (
+            &[
+                "utländsk",
+                "utlänning",
+                "asyl",
+                "uppehållstillstånd",
+                "medborgarskap",
+                "invandrar",
+                "migrant",
+            ],
+            AffectedGroup::UtlandskaMedborgare,
+        ),
+        (
+            &[
+                "förening",
+                "civilsamhäll",
+                "ideell",
+                "trossamfund",
+                "studieförbund",
+                "idrott",
+                "kultur",
+            ],
+            AffectedGroup::Civilsamhalle,
+        ),
+    ];
+    for (keywords, group) in rules {
+        if keywords.iter().any(|kw| lower.contains(kw)) {
+            out.push(*group);
+        }
+    }
+    out.truncate(3);
+    out
+}
+
+/// One named review body (e.g. Lagrådet, JK, SKR) and its main remark/stance from the document.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReviewRemark {
+    pub body: String,
+    pub stance: DocumentEnrichmentFrictionRating,
+    pub summary: String,
+}
 
 /// Max characters of document body text sent to the model.
 pub const MAX_FULL_TEXT_CHARS: usize = 14_000;
@@ -38,6 +190,19 @@ pub struct EnrichmentOutput {
     /// When the proposed or decided rules take effect, if the document says so.
     /// Kept as text so one malformed date never discards the whole summary; see [`Self::in_force`].
     pub in_force_date: Option<String>,
+    /// Annual net effect on the state budget in whole SEK (negative = cost/reduced revenue,
+    /// positive = saving/increased revenue, 0 = explicitly within existing budget, null = unknown).
+    #[serde(default)]
+    pub budget_impact_sek: Option<i64>,
+    /// Short neutral Swedish sentence about the financial effect when stated in the document.
+    #[serde(default)]
+    pub budget_impact_summary: Option<String>,
+    /// 1 to 3 canonical audience groups ("Vem påverkas") for filtering.
+    #[serde(default)]
+    pub affected_groups: Vec<AffectedGroup>,
+    /// Named review bodies (Lagrådet, remissinstanser) and their remarks when mentioned in text.
+    #[serde(default)]
+    pub review_remarks: Vec<ReviewRemark>,
 }
 
 impl EnrichmentOutput {
@@ -90,7 +255,11 @@ pub(crate) fn strict_output_schema() -> Value {
             "friction_rationale",
             "explainer",
             "topic",
-            "in_force_date"
+            "in_force_date",
+            "budget_impact_sek",
+            "budget_impact_summary",
+            "affected_groups",
+            "review_remarks"
         ],
         "properties": {
             "headline": {
@@ -127,6 +296,49 @@ pub(crate) fn strict_output_schema() -> Value {
             "in_force_date": {
                 "anyOf": [{ "type": "string" }, { "type": "null" }],
                 "description": "Datum (ÅÅÅÅ-MM-DD) då de nya reglerna föreslås träda i kraft eller börjar gälla, endast om dokumentet uttryckligen anger det (t.ex. 'den 1 juli 2027'). Annars null."
+            },
+            "budget_impact_sek": {
+                "anyOf": [{ "type": "integer" }, { "type": "null" }],
+                "description": "Beräknad årlig nettoeffekt för statens budget i hela kronor, ENDAST om dokumentet anger ett konkret belopp eller säger att förslaget ryms inom befintliga ramar (0). Negativt tal = ökad kostnad eller minskad intäkt för staten (t.ex. -320000000 för 320 mnkr i kostnad). Positivt tal = besparing eller ökad intäkt. Annars null."
+            },
+            "budget_impact_summary": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }],
+                "description": "En kort saklig mening om de ekonomiska konsekvenserna för staten, kommuner eller hushåll om dokumentet nämner det (t.ex. 'Beräknas kosta staten 320 miljoner kronor per år.' eller 'Bedöms rymmas inom befintliga anslag.'). Annars null."
+            },
+            "affected_groups": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": {
+                    "type": "string",
+                    "enum": ["medborgare", "barn_familj", "pensionarer", "studerande", "foretag", "kommuner", "regioner", "myndigheter", "utlandska_medborgare", "civilsamhalle"]
+                },
+                "description": "1 till 3 huvudgrupper som främst berörs av förslaget."
+            },
+            "review_remarks": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["body", "stance", "summary"],
+                    "properties": {
+                        "body": {
+                            "type": "string",
+                            "description": "Namn på granskande instans, t.ex. 'Lagrådet', 'Justitiekanslern', 'SKR' eller en myndighet."
+                        },
+                        "stance": {
+                            "type": "string",
+                            "enum": ["approved", "remarks", "rejected", "neutral"],
+                            "description": "Instansens huvudsakliga hållning: approved = tillstyrker/inga erinringar, remarks = har synpunkter eller invändningar, rejected = avstyrker, neutral = neutral kommentar."
+                        },
+                        "summary": {
+                            "type": "string",
+                            "description": "En kort saklig mening om instansens viktigaste synpunkt eller invändning."
+                        }
+                    }
+                },
+                "description": "Namngivna remissinstanser eller Lagrådet och deras viktigaste synpunkter, ENDAST om det framgår av dokumenttexten. Annars en tom lista []."
             },
             "explainer": {
                 "type": "object",
@@ -168,6 +380,9 @@ pub(crate) fn build_messages(req: &EnrichmentRequest) -> Value {
         (t.ex. 'Enligt regeringen …'). Exemplet ska vara konkret och vardagligt och följa direkt av förslaget; \
         hitta inte på siffror eller fakta. Om underlaget är tunt: skriv det du säkert kan säga och var försiktig. \
         Välj det ämne en vanlig person skulle leta under. Ange in_force_date bara om datumet står i texten. \
+        Ange budget_impact_sek bara om dokumentet anger ett konkret belopp i kronor eller att det ryms inom befintliga anslag (0); gissa aldrig siffror. \
+        Välj 1–3 grupper i affected_groups som främst berörs. \
+        Fyll i review_remarks endast om dokumentet uttryckligen nämner Lagrådets yttrande eller remissinstansers synpunkter/kritik; annars []. \
         Sätt friction_rating endast när underlaget innehåller remiss-, lagråds- eller utskottsbedömning; annars null.";
 
     let doc_type_label = doc_type_swedish_label(req.doc_type);
@@ -271,6 +486,16 @@ mod tests {
             friction_rationale: Some("Ingen formell avvikelse noterad i underlaget.".into()),
             topic: DocumentEnrichmentTopic::Brott,
             in_force_date: Some("2027-07-01".into()),
+            budget_impact_sek: Some(-15_000_000),
+            budget_impact_summary: Some(
+                "Beräknas kosta Polismyndigheten 15 miljoner kronor per år.".into(),
+            ),
+            affected_groups: vec![AffectedGroup::Foretag, AffectedGroup::Myndigheter],
+            review_remarks: vec![ReviewRemark {
+                body: "Lagrådet".into(),
+                stance: DocumentEnrichmentFrictionRating::Remarks,
+                summary: "Lagrådet efterfrågade tydligare övergångsregler.".into(),
+            }],
             explainer: Explainer {
                 problem: "Enligt regeringen är reglerna för transporter otydliga.".into(),
                 proposal: "Transporter av vapen ska kräva tillstånd.".into(),

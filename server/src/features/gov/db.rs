@@ -361,6 +361,10 @@ pub struct ChangelogRow {
     pub enrich_explainer_json: Option<serde_json::Value>,
     pub enrich_topic: Option<DocumentEnrichmentTopic>,
     pub enrich_in_force_date: Option<NaiveDate>,
+    pub enrich_budget_impact_sek: Option<i64>,
+    pub enrich_budget_impact_summary: Option<String>,
+    pub enrich_affected_groups_json: Option<serde_json::Value>,
+    pub enrich_review_remarks_json: Option<serde_json::Value>,
 }
 
 pub async fn list_department_changelog(
@@ -386,7 +390,11 @@ pub async fn list_department_changelog(
                   e.friction_rationale AS "enrich_friction_rationale: String",
                   e.explainer_json AS "enrich_explainer_json: serde_json::Value",
                   e.topic AS "enrich_topic: DocumentEnrichmentTopic",
-                  e.in_force_date AS "enrich_in_force_date: NaiveDate"
+                  e.in_force_date AS "enrich_in_force_date: NaiveDate",
+                  e.budget_impact_sek AS "enrich_budget_impact_sek: i64",
+                  e.budget_impact_summary AS "enrich_budget_impact_summary: String",
+                  e.affected_groups_json AS "enrich_affected_groups_json: serde_json::Value",
+                  e.review_remarks_json AS "enrich_review_remarks_json: serde_json::Value"
            FROM documents d
            LEFT JOIN document_enrichments e
              ON e.id = (SELECT e2.id FROM document_enrichments e2
@@ -457,6 +465,10 @@ pub struct CaseTimelineRow {
     pub enrich_explainer_json: Option<serde_json::Value>,
     pub enrich_topic: Option<DocumentEnrichmentTopic>,
     pub enrich_in_force_date: Option<NaiveDate>,
+    pub enrich_budget_impact_sek: Option<i64>,
+    pub enrich_budget_impact_summary: Option<String>,
+    pub enrich_affected_groups_json: Option<serde_json::Value>,
+    pub enrich_review_remarks_json: Option<serde_json::Value>,
 }
 
 pub async fn list_case_timeline(
@@ -480,7 +492,11 @@ pub async fn list_case_timeline(
                   e.friction_rationale AS "enrich_friction_rationale: String",
                   e.explainer_json AS "enrich_explainer_json: serde_json::Value",
                   e.topic AS "enrich_topic: DocumentEnrichmentTopic",
-                  e.in_force_date AS "enrich_in_force_date: NaiveDate"
+                  e.in_force_date AS "enrich_in_force_date: NaiveDate",
+                  e.budget_impact_sek AS "enrich_budget_impact_sek: i64",
+                  e.budget_impact_summary AS "enrich_budget_impact_summary: String",
+                  e.affected_groups_json AS "enrich_affected_groups_json: serde_json::Value",
+                  e.review_remarks_json AS "enrich_review_remarks_json: serde_json::Value"
            FROM chain_documents cd
            JOIN documents d ON d.id = cd.document_id
            LEFT JOIN document_enrichments e
@@ -526,8 +542,12 @@ pub struct FeaturedCaseRow {
     pub ai_headline: Option<String>,
     pub ai_summary: Option<String>,
     pub ai_impacts_json: Option<serde_json::Value>,
+    pub ai_explainer_json: Option<serde_json::Value>,
     pub topic: Option<DocumentEnrichmentTopic>,
     pub in_force_date: Option<NaiveDate>,
+    pub budget_impact_sek: Option<i64>,
+    pub budget_impact_summary: Option<String>,
+    pub affected_groups_json: Option<serde_json::Value>,
 }
 
 /// Legislative chains with their best summary: current prompt version first, then the most
@@ -542,7 +562,9 @@ pub async fn list_featured_cases(
     sqlx::query_as!(
         FeaturedCaseRow,
         r#"WITH ranked AS (
-               SELECT cd.chain_id, e.headline, e.summary, e.impacts_json, e.topic, e.in_force_date,
+               SELECT cd.chain_id, e.headline, e.summary, e.impacts_json, e.explainer_json,
+                      e.topic, e.in_force_date, e.budget_impact_sek, e.budget_impact_summary,
+                      e.affected_groups_json,
                       ROW_NUMBER() OVER (
                         PARTITION BY cd.chain_id
                         ORDER BY (e.prompt_version = $1) DESC,
@@ -558,7 +580,15 @@ pub async fn list_featured_cases(
                             WHEN 'sfs' THEN 0 WHEN 'bet' THEN 1 WHEN 'prop' THEN 2 WHEN 'lagradsremiss' THEN 3
                             ELSE 4 END ASC,
                           e.created_at DESC
-                      ) AS force_rn
+                      ) AS force_rn,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY cd.chain_id
+                        ORDER BY (e.budget_impact_sek IS NOT NULL OR e.budget_impact_summary IS NOT NULL) DESC,
+                          CASE d.doc_type
+                            WHEN 'prop' THEN 0 WHEN 'bet' THEN 1 WHEN 'lagradsremiss' THEN 2 WHEN 'sou' THEN 3
+                            ELSE 4 END ASC,
+                          e.created_at DESC
+                      ) AS budget_rn
                FROM chain_documents cd
                JOIN document_enrichments e ON e.document_id = cd.document_id
                JOIN documents d ON d.id = cd.document_id
@@ -577,12 +607,17 @@ pub async fn list_featured_cases(
                   lead.headline AS "ai_headline: String",
                   lead.summary AS "ai_summary: String",
                   lead.impacts_json AS "ai_impacts_json: serde_json::Value",
+                  lead.explainer_json AS "ai_explainer_json: serde_json::Value",
                   lead.topic AS "topic: DocumentEnrichmentTopic",
-                  force.in_force_date AS "in_force_date: NaiveDate"
+                  force.in_force_date AS "in_force_date: NaiveDate",
+                  budget.budget_impact_sek AS "budget_impact_sek: i64",
+                  budget.budget_impact_summary AS "budget_impact_summary: String",
+                  lead.affected_groups_json AS "affected_groups_json: serde_json::Value"
            FROM legislative_chains c
            LEFT JOIN departments dept ON dept.id = c.department_id
            LEFT JOIN ranked lead ON lead.chain_id = c.id AND lead.rn = 1
            LEFT JOIN ranked force ON force.chain_id = c.id AND force.force_rn = 1
+           LEFT JOIN ranked budget ON budget.chain_id = c.id AND budget.budget_rn = 1
            ORDER BY (lead.chain_id IS NOT NULL) DESC, c.latest_date DESC, c.id DESC
            LIMIT $2"#,
         pv,

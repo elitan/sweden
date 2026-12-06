@@ -1,4 +1,4 @@
-# Architecture — Regeringskollen (Sweden Government KPI & Org Chart)
+# Architecture — Sweden (Government KPI & Org Chart)
 
 ## Stack & Northstack Alignment
 Built strictly on `elitan/northstack` (`0.4.0`): single Rust binary (`axum` + compile-time-checked `sqlx` on SQLite WAL) serving typed RPC (`/rpc/*`), embedded React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui (`web/app/`), background jobs, and UTC cron.

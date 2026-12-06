@@ -46,10 +46,10 @@ const METHOD = [
 export default function AboutPage() {
   return (
     <div className="space-y-16">
-      <title>Om Regeringskollen</title>
+      <title>Om Sweden</title>
       <PageIntro
-        title="Om Regeringskollen"
-        lead="Regeringskollen gör det enkelt att följa vad Sveriges regering gör – för dig som medborgare, journalist, politiskt intresserad eller själv arbetar i Regeringskansliet."
+        title="Om Sweden"
+        lead="Sweden gör det enkelt att följa vad Sveriges regering gör – för dig som medborgare, journalist, politiskt intresserad eller själv arbetar i Regeringskansliet."
       />
 
       <section className="grid gap-4 sm:grid-cols-3">

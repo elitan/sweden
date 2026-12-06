@@ -66,7 +66,7 @@ pub async fn run_sync_with_adapters(
 
     let http = Client::builder()
         .timeout(Duration::from_secs(30))
-        .user_agent("regeringskollen/0.1 (+https://github.com/elitan/sweden)")
+        .user_agent("sweden/0.1 (+https://github.com/elitan/sweden)")
         .build()?;
 
     let mut had_partial_warning = false;

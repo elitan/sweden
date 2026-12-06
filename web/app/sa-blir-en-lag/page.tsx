@@ -9,7 +9,7 @@ export default function HowALawIsMadePage() {
 
   return (
     <div className="space-y-16">
-      <title>Så blir en idé en lag · Regeringskollen</title>
+      <title>Så blir en idé en lag · Sweden</title>
       <PageIntro
         eyebrow="Förklarat på fem minuter"
         title="Så blir en idé en lag"

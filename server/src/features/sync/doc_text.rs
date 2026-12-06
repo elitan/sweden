@@ -38,7 +38,7 @@ static DOT_LEADERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.{4,}").unw
 pub fn http_client() -> Client {
     Client::builder()
         .timeout(Duration::from_secs(20))
-        .user_agent("Regeringskollen/1.0 (open data reader)")
+        .user_agent("Sweden/1.0 (open data reader)")
         .build()
         .unwrap_or_default()
 }

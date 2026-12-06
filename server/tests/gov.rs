@@ -13,8 +13,8 @@ use server::db::{
     LegislativeChainFrictionRating, TenureRoleKind,
 };
 use server::features::gov::types::{
-    CaseDetailOutput, CasesOutput, FrictionLevel, MinisterDetailOutput, OrgChartOutput,
-    OverviewOutput, StatusOutput,
+    AffectedGroup, CaseDetailOutput, CasesOutput, FrictionLevel, MinisterDetailOutput,
+    OrgChartOutput, OverviewOutput, StatusOutput,
 };
 use server::features::sync::db::{self as sync_db, UpsertDocumentParams};
 use server::features::sync::enrichment::CURRENT_PROMPT_VERSION;
@@ -269,6 +269,21 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
         })),
         Some(DocumentEnrichmentTopic::Brott),
         Some(d(2099, 7, 1)),
+        Some(-120_000_000),
+        Some("Beräknas kosta rättsväsendet 120 miljoner kronor per år."),
+        Some(&json!(["medborgare", "myndigheter"])),
+        Some(&json!([
+            {
+                "body": "Lagrådet",
+                "stance": "remarks",
+                "summary": "Lagrådet efterfrågade en tydligare avgränsning av straffansvaret."
+            },
+            {
+                "body": "Polismyndigheten",
+                "stance": "approved",
+                "summary": "Polismyndigheten tillstyrkte skärpningen."
+            }
+        ])),
     )
     .await
     .unwrap();
@@ -442,6 +457,20 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
     assert!(case_out.lead_enrichment.is_some());
     assert_eq!(case_out.topic, Some(DocumentEnrichmentTopic::Brott));
     assert_eq!(case_out.in_force_date, Some(d(2099, 7, 1)));
+    assert_eq!(case_out.budget_impact_sek, Some(-120_000_000));
+    assert!(
+        case_out
+            .budget_impact_summary
+            .as_deref()
+            .is_some_and(|s| s.contains("120 miljoner"))
+    );
+    assert_eq!(
+        case_out.affected_groups,
+        vec![AffectedGroup::Medborgare, AffectedGroup::Myndigheter]
+    );
+    assert_eq!(case_out.review_remarks.len(), 2);
+    assert_eq!(case_out.review_remarks[0].body, "Lagrådet");
+    assert_eq!(case_out.review_remarks[0].stance, FrictionLevel::Remarks);
 
     // 5. Status
     let st: StatusOutput = client.call("gov.status", &()).await.unwrap();

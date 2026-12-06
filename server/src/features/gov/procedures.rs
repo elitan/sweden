@@ -12,7 +12,9 @@ use super::types::*;
 use crate::AppState;
 use crate::features::sync::batch;
 use crate::features::sync::db as sync_db;
-use crate::features::sync::enrichment::{CURRENT_PROMPT_VERSION, Explainer};
+use crate::features::sync::enrichment::{
+    CURRENT_PROMPT_VERSION, Explainer, ReviewRemark, derive_affected_groups_from_text,
+};
 
 const CONSTITUTIONAL_NOTICE: &str = "Enligt regeringsformen (12 kap. 2 §) råder förbud mot ministerstyre i Sverige. \
     Statsråd leder departementen inom Regeringskansliet (heldragen linje), men statliga förvaltningsmyndigheter \
@@ -289,6 +291,10 @@ fn to_featured_case(
     let topic = r
         .topic
         .or_else(|| r.department_code.as_deref().and_then(topic_for_department));
+    let affected_groups = resolve_affected_groups(
+        r.affected_groups_json.as_ref(),
+        r.ai_explainer_json.as_ref(),
+    );
     FeaturedCaseItem {
         lead_minister: r
             .department_code
@@ -313,6 +319,9 @@ fn to_featured_case(
         ai_impacts,
         topic,
         in_force_date: r.in_force_date,
+        budget_impact_sek: r.budget_impact_sek,
+        budget_impact_summary: r.budget_impact_summary,
+        affected_groups,
     }
 }
 
@@ -740,6 +749,10 @@ pub async fn minister_detail(
                     r.enrich_explainer_json,
                     r.enrich_topic,
                     r.enrich_in_force_date,
+                    r.enrich_budget_impact_sek,
+                    r.enrich_budget_impact_summary,
+                    r.enrich_affected_groups_json,
+                    r.enrich_review_remarks_json,
                 );
                 ChangelogEntry {
                     document_id: r.document_id,
@@ -846,6 +859,10 @@ pub async fn case_detail(
                 r.enrich_explainer_json,
                 r.enrich_topic,
                 r.enrich_in_force_date,
+                r.enrich_budget_impact_sek,
+                r.enrich_budget_impact_summary,
+                r.enrich_affected_groups_json,
+                r.enrich_review_remarks_json,
             );
             CaseTimelineDocument {
                 document_id: r.document_id,
@@ -922,6 +939,60 @@ pub async fn case_detail(
         .min_by_key(|(rank, _)| *rank)
         .map(|(_, d)| d);
 
+    let budget_rank = |t: DocumentDocType| match t {
+        DocumentDocType::Prop => 0,
+        DocumentDocType::Bet => 1,
+        DocumentDocType::Lagradsremiss => 2,
+        DocumentDocType::Sou | DocumentDocType::Ds => 3,
+        _ => 4,
+    };
+    let best_budget = timeline
+        .iter()
+        .filter_map(|t| {
+            t.enrichment.as_ref().and_then(|e| {
+                if e.budget_impact_sek.is_some() || e.budget_impact_summary.is_some() {
+                    Some((
+                        budget_rank(t.doc_type),
+                        e.budget_impact_sek,
+                        e.budget_impact_summary.clone(),
+                    ))
+                } else {
+                    None
+                }
+            })
+        })
+        .min_by_key(|(rank, _, _)| *rank);
+    let (budget_impact_sek, budget_impact_summary) = match best_budget {
+        Some((_, sek, summary)) => (sek, summary),
+        None => (None, None),
+    };
+
+    let affected_groups = lead_enrichment
+        .as_ref()
+        .map(|e| e.affected_groups.clone())
+        .unwrap_or_default();
+
+    let mut seen_bodies: BTreeSet<String> = BTreeSet::new();
+    let mut review_remarks: Vec<ReviewRemarkItem> = Vec::new();
+    for doc in &timeline {
+        if let Some(enr) = &doc.enrichment {
+            for r in &enr.review_remarks {
+                let key = r.body.trim().to_lowercase();
+                if !key.is_empty() && seen_bodies.insert(key) {
+                    review_remarks.push(r.clone());
+                }
+            }
+        }
+    }
+    // Always surface Lagrådet first when present.
+    review_remarks.sort_by_key(|r| {
+        if r.body.to_lowercase().contains("lagråd") {
+            0
+        } else {
+            1
+        }
+    });
+
     Ok(CaseDetailOutput {
         id: header.id,
         slug: header.slug,
@@ -939,6 +1010,10 @@ pub async fn case_detail(
         timeline,
         topic,
         in_force_date,
+        budget_impact_sek,
+        budget_impact_summary,
+        affected_groups,
+        review_remarks,
     })
 }
 
@@ -1062,6 +1137,22 @@ pub async fn status(ctx: Ctx<AppState>, _input: ()) -> RpcResult<StatusOutput> {
     })
 }
 
+fn resolve_affected_groups(
+    affected_groups_json: Option<&serde_json::Value>,
+    explainer_json: Option<&serde_json::Value>,
+) -> Vec<AffectedGroup> {
+    if let Some(groups) = affected_groups_json
+        .and_then(|v| serde_json::from_value::<Vec<AffectedGroup>>(v.clone()).ok())
+        .filter(|v| !v.is_empty())
+    {
+        return groups;
+    }
+    explainer_json
+        .and_then(|v| serde_json::from_value::<Explainer>(v.clone()).ok())
+        .map(|e| derive_affected_groups_from_text(&e.affected))
+        .unwrap_or_default()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_enrichment_summary(
     prompt_version: Option<String>,
@@ -1074,12 +1165,28 @@ fn build_enrichment_summary(
     explainer_json: Option<serde_json::Value>,
     topic: Option<DocumentEnrichmentTopic>,
     in_force_date: Option<NaiveDate>,
+    budget_impact_sek: Option<i64>,
+    budget_impact_summary: Option<String>,
+    affected_groups_json: Option<serde_json::Value>,
+    review_remarks_json: Option<serde_json::Value>,
 ) -> Option<EnrichmentSummary> {
     let headline = headline?;
     let summary = summary?;
     let impacts: Vec<String> = impacts_json
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
+    let affected_groups =
+        resolve_affected_groups(affected_groups_json.as_ref(), explainer_json.as_ref());
+    let review_remarks: Vec<ReviewRemarkItem> = review_remarks_json
+        .and_then(|v| serde_json::from_value::<Vec<ReviewRemark>>(v).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| ReviewRemarkItem {
+            body: r.body,
+            stance: FrictionLevel::from(r.stance),
+            summary: r.summary,
+        })
+        .collect();
 
     Some(EnrichmentSummary {
         prompt_version: prompt_version.unwrap_or_else(|| CURRENT_PROMPT_VERSION.to_string()),
@@ -1091,6 +1198,10 @@ fn build_enrichment_summary(
         friction_rationale,
         topic,
         in_force_date,
+        budget_impact_sek,
+        budget_impact_summary,
+        affected_groups,
+        review_remarks,
         explainer: explainer_json
             .and_then(|v| serde_json::from_value::<Explainer>(v).ok())
             .map(|e| PlainExplainer {

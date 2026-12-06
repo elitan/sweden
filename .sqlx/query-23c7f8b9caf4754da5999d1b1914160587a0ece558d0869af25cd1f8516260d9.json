@@ -1,0 +1,273 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH ranked AS (\n               SELECT cd.chain_id, e.headline, e.summary, e.impacts_json, e.explainer_json,\n                      e.topic, e.in_force_date, e.budget_impact_sek, e.budget_impact_summary,\n                      e.affected_groups_json,\n                      ROW_NUMBER() OVER (\n                        PARTITION BY cd.chain_id\n                        ORDER BY (e.prompt_version = $1) DESC,\n                          CASE d.doc_type\n                            WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2\n                            WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,\n                          e.created_at DESC\n                      ) AS rn,\n                      ROW_NUMBER() OVER (\n                        PARTITION BY cd.chain_id\n                        ORDER BY (e.in_force_date IS NOT NULL) DESC,\n                          CASE d.doc_type\n                            WHEN 'sfs' THEN 0 WHEN 'bet' THEN 1 WHEN 'prop' THEN 2 WHEN 'lagradsremiss' THEN 3\n                            ELSE 4 END ASC,\n                          e.created_at DESC\n                      ) AS force_rn,\n                      ROW_NUMBER() OVER (\n                        PARTITION BY cd.chain_id\n                        ORDER BY (e.budget_impact_sek IS NOT NULL OR e.budget_impact_summary IS NOT NULL) DESC,\n                          CASE d.doc_type\n                            WHEN 'prop' THEN 0 WHEN 'bet' THEN 1 WHEN 'lagradsremiss' THEN 2 WHEN 'sou' THEN 3\n                            ELSE 4 END ASC,\n                          e.created_at DESC\n                      ) AS budget_rn\n               FROM chain_documents cd\n               JOIN document_enrichments e ON e.document_id = cd.document_id\n               JOIN documents d ON d.id = cd.document_id\n           )\n           SELECT c.id, c.slug, c.title, c.current_stage,\n                  dept.code AS \"department_code: String\",\n                  dept.name AS \"department_name: String\",\n                  dept.slug AS \"department_slug: String\",\n                  c.started_date, c.latest_date, c.decided_date, c.friction_rating,\n                  (SELECT count(*) FROM chain_documents cd WHERE cd.chain_id = c.id) AS \"document_count!: i64\",\n                  (SELECT d.canonical_code FROM chain_documents cd\n                   JOIN documents d ON d.id = cd.document_id\n                   WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL\n                   ORDER BY d.published_date DESC, d.id DESC\n                   LIMIT 1) AS \"primary_code: String\",\n                  lead.headline AS \"ai_headline: String\",\n                  lead.summary AS \"ai_summary: String\",\n                  lead.impacts_json AS \"ai_impacts_json: serde_json::Value\",\n                  lead.explainer_json AS \"ai_explainer_json: serde_json::Value\",\n                  lead.topic AS \"topic: DocumentEnrichmentTopic\",\n                  force.in_force_date AS \"in_force_date: NaiveDate\",\n                  budget.budget_impact_sek AS \"budget_impact_sek: i64\",\n                  budget.budget_impact_summary AS \"budget_impact_summary: String\",\n                  lead.affected_groups_json AS \"affected_groups_json: serde_json::Value\"\n           FROM legislative_chains c\n           LEFT JOIN departments dept ON dept.id = c.department_id\n           LEFT JOIN ranked lead ON lead.chain_id = c.id AND lead.rn = 1\n           LEFT JOIN ranked force ON force.chain_id = c.id AND force.force_rn = 1\n           LEFT JOIN ranked budget ON budget.chain_id = c.id AND budget.budget_rn = 1\n           ORDER BY (lead.chain_id IS NOT NULL) DESC, c.latest_date DESC, c.id DESC\n           LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "slug",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "current_stage",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "current_stage"
+          }
+        }
+      },
+      {
+        "name": "department_code: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "name": "department_name: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "department_slug: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departments",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "name": "started_date",
+        "ordinal": 7,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "started_date"
+          }
+        }
+      },
+      {
+        "name": "latest_date",
+        "ordinal": 8,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "latest_date"
+          }
+        }
+      },
+      {
+        "name": "decided_date",
+        "ordinal": 9,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "decided_date"
+          }
+        }
+      },
+      {
+        "name": "friction_rating",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "legislative_chains",
+            "name": "friction_rating"
+          }
+        }
+      },
+      {
+        "name": "document_count!: i64",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "primary_code: String",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "canonical_code"
+          }
+        }
+      },
+      {
+        "name": "ai_headline: String",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "headline"
+          }
+        }
+      },
+      {
+        "name": "ai_summary: String",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "name": "ai_impacts_json: serde_json::Value",
+        "ordinal": 15,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "impacts_json"
+          }
+        }
+      },
+      {
+        "name": "ai_explainer_json: serde_json::Value",
+        "ordinal": 16,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "explainer_json"
+          }
+        }
+      },
+      {
+        "name": "topic: DocumentEnrichmentTopic",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "name": "in_force_date: NaiveDate",
+        "ordinal": 18,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "in_force_date"
+          }
+        }
+      },
+      {
+        "name": "budget_impact_sek: i64",
+        "ordinal": 19,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "budget_impact_sek"
+          }
+        }
+      },
+      {
+        "name": "budget_impact_summary: String",
+        "ordinal": 20,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "budget_impact_summary"
+          }
+        }
+      },
+      {
+        "name": "affected_groups_json: serde_json::Value",
+        "ordinal": 21,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "affected_groups_json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "23c7f8b9caf4754da5999d1b1914160587a0ece558d0869af25cd1f8516260d9"
+}

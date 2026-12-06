@@ -33,7 +33,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-24 sm:space-y-32">
-      <title>Regeringskollen — Följ vad Sveriges regering gör</title>
+      <title>Sweden — Följ vad Sveriges regering gör</title>
 
       <section className="flex flex-col items-center text-center">
         <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">

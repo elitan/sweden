@@ -160,7 +160,7 @@ impl OpperBatchClient {
 
         let http = Client::builder()
             .timeout(Duration::from_secs(120))
-            .user_agent("regeringskollen/0.1")
+            .user_agent("sweden/0.1")
             .build()
             .ok()?;
 
@@ -249,7 +249,7 @@ impl OpperBatchClient {
             "model": model,
             "completion_window": "24h",
             "metadata": {
-                "app": "regeringskollen",
+                "app": "sweden",
                 "prompt_version": prompt_version,
             },
             "requests": requests,
@@ -787,6 +787,8 @@ async fn apply_enrichment(
 ) -> anyhow::Result<()> {
     let impacts_json = serde_json::to_value(&out.impacts)?;
     let explainer_json = serde_json::to_value(&out.explainer)?;
+    let affected_groups_json = serde_json::to_value(&out.affected_groups)?;
+    let review_remarks_json = serde_json::to_value(&out.review_remarks)?;
     db::upsert_document_enrichment(
         &mut **tx,
         doc_id,
@@ -803,6 +805,13 @@ async fn apply_enrichment(
         Some(&explainer_json),
         Some(out.topic),
         out.in_force(),
+        out.budget_impact_sek,
+        out.budget_impact_summary
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+        Some(&affected_groups_json),
+        Some(&review_remarks_json),
     )
     .await?;
     if let Some(fr) = out.friction_rating {

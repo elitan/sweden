@@ -17,7 +17,7 @@ use server::features::sync::batch::{
 };
 use server::features::sync::db::{self as sync_db, UpsertDocumentParams};
 use server::features::sync::enrichment::{
-    BoxFuture, CURRENT_PROMPT_VERSION, EnrichmentOutput, Explainer,
+    AffectedGroup, BoxFuture, CURRENT_PROMPT_VERSION, EnrichmentOutput, Explainer, ReviewRemark,
 };
 use server::features::sync::types::{ListSyncRunsOutput, PollBatchesOutput, TriggerSyncOutput};
 use server::{AppState, MIGRATOR};
@@ -145,6 +145,19 @@ impl BatchEnrichmentClient for MockOpperBatchClient {
                         },
                         topic: DocumentEnrichmentTopic::Familj,
                         in_force_date: Some("2027-01-01".to_string()),
+                        budget_impact_sek: Some(-45_000_000),
+                        budget_impact_summary: Some(
+                            "Beräknas kosta staten 45 miljoner kronor per år.".to_string(),
+                        ),
+                        affected_groups: vec![
+                            AffectedGroup::BarnFamilj,
+                            AffectedGroup::Myndigheter,
+                        ],
+                        review_remarks: vec![ReviewRemark {
+                            body: "Lagrådet".to_string(),
+                            stance: DocumentEnrichmentFrictionRating::Approved,
+                            summary: "Lagrådet lämnade förslaget utan erinran.".to_string(),
+                        }],
                     }),
                 })
                 .collect();

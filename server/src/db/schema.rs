@@ -451,6 +451,10 @@ pub struct DocumentEnrichment {
     pub explainer_json: Option<serde_json::Value>,
     pub topic: Option<DocumentEnrichmentTopic>,
     pub in_force_date: Option<chrono::NaiveDate>,
+    pub budget_impact_sek: Option<i64>,
+    pub budget_impact_summary: Option<String>,
+    pub affected_groups_json: Option<serde_json::Value>,
+    pub review_remarks_json: Option<serde_json::Value>,
 }
 
 /// Parliamentary or governmental source document bound to department and date.

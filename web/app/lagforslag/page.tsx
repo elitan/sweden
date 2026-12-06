@@ -3,12 +3,25 @@ import { Search, X } from "lucide-react";
 import { api, navigate, type PageProps } from "northstack";
 import { cn } from "@/lib/utils";
 import { CaseRow } from "../components/cases";
-import { STAGE_META, STAGE_ORDER, isDecided, normalizeSearch, shortDepartmentName, type StageKey } from "../components/labels";
+import {
+  AFFECTED_GROUP_META,
+  AFFECTED_GROUP_ORDER,
+  STAGE_META,
+  STAGE_ORDER,
+  formatBudgetSek,
+  isAffectedGroup,
+  isDecided,
+  normalizeSearch,
+  shortDepartmentName,
+  type StageKey,
+} from "../components/labels";
 import { TOPIC_META, TOPIC_ORDER, isTopic } from "../components/topics";
 import { EmptyState, PageIntro } from "../components/ui";
 
 type Show = "alla" | "pagang" | "beslutade" | "snart";
 const SHOWS: Show[] = ["alla", "pagang", "beslutade", "snart"];
+type BudgetFilter = "" | "med" | "kostnad" | "besparing";
+const BUDGET_FILTERS: BudgetFilter[] = ["", "med", "kostnad", "besparing"];
 
 function setParams(current: Record<string, string | undefined>, updates: Record<string, string | null>) {
   const next = new URLSearchParams();
@@ -45,6 +58,10 @@ export default function CasesPage({ searchParams }: PageProps) {
   const today = new Date().toISOString().slice(0, 10);
   const stage = STAGE_ORDER.includes(searchParams.steg as StageKey) ? (searchParams.steg as StageKey) : null;
   const dep = searchParams.dep ?? "";
+  const group = isAffectedGroup(searchParams.grupp) ? searchParams.grupp : null;
+  const budget: BudgetFilter = BUDGET_FILTERS.includes((searchParams.budget ?? "") as BudgetFilter)
+    ? ((searchParams.budget ?? "") as BudgetFilter)
+    : "";
 
   const needle = normalizeSearch(q.trim());
   const filtered = cases
@@ -55,9 +72,22 @@ export default function CasesPage({ searchParams }: PageProps) {
       if (show === "snart" && !(c.inForceDate && c.inForceDate >= today)) return false;
       if (topic && c.topic !== topic) return false;
       if (dep && c.departmentCode !== dep) return false;
+      if (group && !c.affectedGroups.includes(group)) return false;
+      if (budget === "med" && c.budgetImpactSek === null) return false;
+      if (budget === "kostnad" && !(c.budgetImpactSek !== null && c.budgetImpactSek < 0)) return false;
+      if (budget === "besparing" && !(c.budgetImpactSek !== null && c.budgetImpactSek > 0)) return false;
       if (needle) {
         const hay = normalizeSearch(
-          [c.title, c.aiHeadline, c.aiSummary, c.primaryCode, c.departmentName, c.leadMinister?.fullName]
+          [
+            c.title,
+            c.aiHeadline,
+            c.aiSummary,
+            c.budgetImpactSummary,
+            c.primaryCode,
+            c.departmentName,
+            c.leadMinister?.fullName,
+            ...c.affectedGroups.map((g) => AFFECTED_GROUP_META[g].label),
+          ]
             .filter(Boolean)
             .join(" "),
         );
@@ -69,13 +99,21 @@ export default function CasesPage({ searchParams }: PageProps) {
       show === "snart" ? a.inForceDate!.localeCompare(b.inForceDate!) : b.latestDate.localeCompare(a.latestDate),
     );
 
-  const hasFilter = Boolean(q || stage || dep || topic || show !== "alla");
+  const hasFilter = Boolean(q || stage || dep || topic || group || budget || show !== "alla");
   const topicCounts = new Map<string, number>();
-  for (const c of cases) if (c.topic) topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+  const groupCounts = new Map<string, number>();
+  let casesWithBudget = 0;
+  for (const c of cases) {
+    if (c.topic) topicCounts.set(c.topic, (topicCounts.get(c.topic) ?? 0) + 1);
+    for (const g of c.affectedGroups) groupCounts.set(g, (groupCounts.get(g) ?? 0) + 1);
+    if (c.budgetImpactSek !== null) casesWithBudget += 1;
+  }
+  const filteredWithBudget = filtered.filter((c) => c.budgetImpactSek !== null);
+  const netBudgetSek = filteredWithBudget.reduce((sum, c) => sum + (c.budgetImpactSek ?? 0), 0);
 
   return (
     <div className="space-y-10">
-      <title>Lagförslag · Regeringskollen</title>
+      <title>Lagförslag · Sweden</title>
       <PageIntro
         eyebrow={topic ? <a href="/lagforslag" className="hover:underline">Lagförslag</a> : undefined}
         title={topic ? TOPIC_META[topic].label : "Lagförslag"}
@@ -157,9 +195,40 @@ export default function CasesPage({ searchParams }: PageProps) {
               </option>
             ))}
           </select>
+          <select
+            value={group ?? ""}
+            onChange={(e) => setParams(searchParams, { grupp: e.target.value || null })}
+            aria-label="Filtrera på vem som påverkas"
+            className="h-10 rounded-full border-0 bg-surface px-4 text-sm outline-none focus:ring-4 focus:ring-primary/10"
+          >
+            <option value="">Vem påverkas: Alla</option>
+            {AFFECTED_GROUP_ORDER.filter((g) => groupCounts.has(g)).map((g) => (
+              <option key={g} value={g}>
+                {AFFECTED_GROUP_META[g].label} ({groupCounts.get(g)})
+              </option>
+            ))}
+          </select>
+          {casesWithBudget > 0 && (
+            <select
+              value={budget}
+              onChange={(e) => setParams(searchParams, { budget: e.target.value || null })}
+              aria-label="Filtrera på budgetpåverkan"
+              className="h-10 rounded-full border-0 bg-surface px-4 text-sm outline-none focus:ring-4 focus:ring-primary/10"
+            >
+              <option value="">Budget: Alla</option>
+              <option value="med">Med angiven budgetpåverkan ({casesWithBudget})</option>
+              <option value="kostnad">Kostnad för staten</option>
+              <option value="besparing">Besparing eller intäkt</option>
+            </select>
+          )}
           </div>
           <p className="text-sm text-muted-foreground">
             {filtered.length} av {cases.length} förslag
+            {filteredWithBudget.length > 0 && (
+              <span className="ml-2 text-foreground tabular-nums">
+                · Netto {formatBudgetSek(netBudgetSek)} ({filteredWithBudget.length} med belopp)
+              </span>
+            )}
             {hasFilter && (
               <button
                 type="button"

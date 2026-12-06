@@ -1,7 +1,8 @@
 // Cards and rows for legislative proposals ("lagförslag"), shared by several pages.
 import type { FeaturedCaseItem } from "northstack";
-import { CalendarClock } from "lucide-react";
-import { formatDateSv, relativeDateSv, shortDepartmentName } from "./labels";
+import { CalendarClock, Coins } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { AFFECTED_GROUP_META, formatBudgetSek, formatDateSv, relativeDateSv, shortDepartmentName } from "./labels";
 import { TopicTag } from "./topics";
 import { Portrait, StageDots, StageText } from "./ui";
 
@@ -12,6 +13,32 @@ export function InForceNote({ date, className }: { date: string | null | undefin
     <span className={`inline-flex items-center gap-1 text-xs font-medium text-emerald-700 ${className ?? ""}`}>
       <CalendarClock className="h-3.5 w-3.5" />
       Börjar gälla {formatDateSv(date)}
+    </span>
+  );
+}
+
+/** Annual state-budget effect pill (<0 cost for state, >0 saving/revenue, 0 within existing budget). */
+export function BudgetBadge({ sek, className }: { sek: number | null | undefined; className?: string }) {
+  if (sek === null || sek === undefined) return null;
+  const tone =
+    sek < 0
+      ? "bg-rose-50 text-rose-800"
+      : sek > 0
+        ? "bg-emerald-50 text-emerald-800"
+        : "bg-black/[0.04] text-muted-foreground";
+  return (
+    <span
+      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums", tone, className)}
+      title={
+        sek < 0
+          ? "Beräknad årlig kostnad eller minskad intäkt för staten"
+          : sek > 0
+            ? "Beräknad årlig besparing eller ökad intäkt för staten"
+            : "Bedöms rymmas inom befintliga anslag"
+      }
+    >
+      <Coins className="h-3 w-3" />
+      {formatBudgetSek(sek)}
     </span>
   );
 }
@@ -29,9 +56,10 @@ export function CaseCard({ item: c }: { item: FeaturedCaseItem }) {
           {c.leadMinister && ` · ${c.leadMinister.fullName}`}
         </span>
       </div>
-      {(c.topic || c.inForceDate) && (
+      {(c.topic || c.inForceDate || c.budgetImpactSek !== null) && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <TopicTag topic={c.topic} link={false} />
+          <BudgetBadge sek={c.budgetImpactSek} />
           <InForceNote date={c.inForceDate} />
         </div>
       )}
@@ -59,6 +87,7 @@ export function CaseRow({ item: c, hideTopic = false }: { item: FeaturedCaseItem
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {!hideTopic && <TopicTag topic={c.topic} link={false} />}
+            <BudgetBadge sek={c.budgetImpactSek} />
             <span>
               {c.departmentName ? shortDepartmentName(c.departmentName) : "Regeringen"}
               {c.primaryCode && ` · ${c.primaryCode}`} · Senast {relativeDateSv(c.latestDate).toLowerCase()}
@@ -67,6 +96,15 @@ export function CaseRow({ item: c, hideTopic = false }: { item: FeaturedCaseItem
           </p>
           <p className="mt-1 font-medium leading-snug text-foreground group-hover:text-primary">{c.aiHeadline || c.title}</p>
           {c.aiSummary && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{c.aiSummary}</p>}
+          {c.affectedGroups.length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-1.5">
+              {c.affectedGroups.slice(0, 3).map((g) => (
+                <span key={g} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted-foreground">
+                  {AFFECTED_GROUP_META[g].short}
+                </span>
+              ))}
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-3 sm:hidden">
             <StageDots stage={c.currentStage} />
             <StageText stage={c.currentStage} />

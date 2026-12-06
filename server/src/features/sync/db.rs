@@ -873,15 +873,20 @@ pub async fn upsert_document_enrichment<'e>(
     explainer_json: Option<&serde_json::Value>,
     topic: Option<DocumentEnrichmentTopic>,
     in_force_date: Option<NaiveDate>,
+    budget_impact_sek: Option<i64>,
+    budget_impact_summary: Option<&str>,
+    affected_groups_json: Option<&serde_json::Value>,
+    review_remarks_json: Option<&serde_json::Value>,
 ) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO document_enrichments (
              id, document_id, prompt_version, model, headline, summary,
              impacts_json, friction_rating, friction_rationale, explainer_json,
-             topic, in_force_date
+             topic, in_force_date, budget_impact_sek, budget_impact_summary,
+             affected_groups_json, review_remarks_json
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT(document_id, prompt_version) DO UPDATE SET
              model = excluded.model,
              headline = excluded.headline,
@@ -891,7 +896,11 @@ pub async fn upsert_document_enrichment<'e>(
              friction_rationale = excluded.friction_rationale,
              explainer_json = excluded.explainer_json,
              topic = excluded.topic,
-             in_force_date = excluded.in_force_date",
+             in_force_date = excluded.in_force_date,
+             budget_impact_sek = excluded.budget_impact_sek,
+             budget_impact_summary = excluded.budget_impact_summary,
+             affected_groups_json = excluded.affected_groups_json,
+             review_remarks_json = excluded.review_remarks_json",
         id,
         document_id,
         prompt_version,
@@ -904,6 +913,10 @@ pub async fn upsert_document_enrichment<'e>(
         explainer_json,
         topic,
         in_force_date,
+        budget_impact_sek,
+        budget_impact_summary,
+        affected_groups_json,
+        review_remarks_json,
     )
     .execute(db)
     .await?;

@@ -20,7 +20,7 @@ function Logo() {
         <span className="absolute left-[38%] top-0 h-full w-[3px] bg-highlight" />
         <span className="absolute left-0 top-1/2 h-[3px] w-full -translate-y-1/2 bg-highlight" />
       </span>
-      <span>Regeringskollen</span>
+      <span>Sweden</span>
     </a>
   );
 }

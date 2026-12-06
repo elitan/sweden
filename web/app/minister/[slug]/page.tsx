@@ -41,7 +41,7 @@ export default function MinisterPage({ params }: PageProps<{ slug: string }>) {
 
   return (
     <div className="space-y-16">
-      <title>{`${person.fullName} · Regeringskollen`}</title>
+      <title>{`${person.fullName} · Sweden`}</title>
 
       <a href="/regeringen" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" />

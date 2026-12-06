@@ -17,7 +17,7 @@ export default function GovernmentPage() {
 
   return (
     <div className="space-y-16">
-      <title>Regeringen · Regeringskollen</title>
+      <title>Regeringen · Sweden</title>
       <PageIntro
         title="Regeringen"
         lead={`${all.length} statsråd leder ${departments.length + (primeMinistersOffice ? 1 : 0)} departement. Tillsammans styr de Sverige och lägger fram förslag till riksdagen.`}

@@ -1,8 +1,9 @@
 // "/arende/:slug": one proposal, explained step by step – where it is, how long it has taken, what happens next.
-import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
-import { api, type CaseTimelineDocument, type PageProps } from "northstack";
+import { ArrowLeft, ArrowUpRight, Check, Coins, Scale } from "lucide-react";
+import { api, type CaseTimelineDocument, type FrictionLevel, type PageProps, type ReviewRemarkItem } from "northstack";
 import { cn } from "@/lib/utils";
 import {
+  AFFECTED_GROUP_META,
   STAGE_META,
   STAGE_NEXT,
   STAGE_ORDER,
@@ -10,10 +11,12 @@ import {
   docTypeLabel,
   documentSentence,
   durationSv,
+  formatBudgetSek,
   formatDateSv,
   isDecided,
   outcomeLabel,
   relativeDateSv,
+  reviewStanceMeta,
   stageIndex,
   type StageKey,
 } from "../../components/labels";
@@ -30,7 +33,24 @@ function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | n
 
 export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) {
   const data = api.gov.caseDetail.useQuery({ slug: params.slug });
-  const { title, currentStage, startedDate, latestDate, decidedDate, department, departmentMinisters, leadEnrichment, timeline, topic, inForceDate } = data;
+  const {
+    title,
+    currentStage,
+    startedDate,
+    latestDate,
+    decidedDate,
+    frictionRating,
+    department,
+    departmentMinisters,
+    leadEnrichment,
+    timeline,
+    topic,
+    inForceDate,
+    budgetImpactSek,
+    budgetImpactSummary,
+    affectedGroups,
+    reviewRemarks,
+  } = data;
 
   const currentIdx = stageIndex(currentStage);
   const done = currentStage === "sfs";
@@ -68,10 +88,22 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
   const summarySource =
     timeline.find((d) => d.enrichment && leadEnrichment && d.enrichment.headline === leadEnrichment.headline)?.sourceUrl ?? mainDoc?.sourceUrl;
   const lead = departmentMinisters[0];
+  const reviewDocs = timeline.filter((d) => d.docType === "lagradsremiss" || d.docType === "remiss");
+  const reviewRationale =
+    timeline.find((d) => (d.docType === "lagradsremiss" || d.docType === "remiss") && d.enrichment?.frictionRationale)?.enrichment
+      ?.frictionRationale ??
+    leadEnrichment?.frictionRationale ??
+    timeline.find((d) => d.enrichment?.frictionRationale)?.enrichment?.frictionRationale ??
+    null;
+  const effectiveFriction: FrictionLevel | null =
+    frictionRating ??
+    leadEnrichment?.frictionRating ??
+    timeline.find((d) => d.enrichment?.frictionRating)?.enrichment?.frictionRating ??
+    null;
 
   return (
     <div className="space-y-14">
-      <title>{`${headline} · Regeringskollen`}</title>
+      <title>{`${headline} · Sweden`}</title>
 
       <a href="/lagforslag" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" />
@@ -193,6 +225,43 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
             </div>
           )}
 
+          {(budgetImpactSek !== null || budgetImpactSummary) && (
+            <section className="rounded-3xl bg-surface p-6 sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="inline-flex items-center gap-2 text-xl font-semibold tracking-tight">
+                  <Coins className="h-5 w-5 text-primary" />
+                  Ekonomisk påverkan
+                </h2>
+                {budgetImpactSek !== null && (
+                  <span
+                    className={cn(
+                      "rounded-full px-3 py-1 text-sm font-semibold tabular-nums",
+                      budgetImpactSek < 0
+                        ? "bg-rose-50 text-rose-800"
+                        : budgetImpactSek > 0
+                          ? "bg-emerald-50 text-emerald-800"
+                          : "bg-black/[0.05] text-foreground",
+                    )}
+                  >
+                    {formatBudgetSek(budgetImpactSek)}
+                  </span>
+                )}
+              </div>
+              {budgetImpactSummary && <p className="mt-3 leading-relaxed text-foreground/90">{budgetImpactSummary}</p>}
+              <p className="mt-3 text-xs text-muted-foreground">
+                Helårseffekt ur statens perspektiv enligt dokumentets konsekvensanalys (minus = ökad kostnad/minskad intäkt, plus = besparing/ökad intäkt).
+              </p>
+            </section>
+          )}
+
+          <ReviewSection
+            currentIdx={currentIdx}
+            friction={effectiveFriction}
+            rationale={reviewRationale}
+            remarks={reviewRemarks}
+            reviewDocs={reviewDocs}
+          />
+
           <section>
             <h2 className="text-xl font-semibold tracking-tight">Steg för steg</h2>
             <p className="mt-1 text-sm text-muted-foreground">Vad som har hänt i varje steg, och hur lång tid det tog.</p>
@@ -269,10 +338,27 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
               <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
               {decidedDate && <Fact label="Riksdagen beslutade" value={formatDateSv(decidedDate)} />}
               {inForceDate && <Fact label="Börjar gälla" value={formatDateSv(inForceDate)} />}
+              {budgetImpactSek !== null && <Fact label="Budgetpåverkan" value={formatBudgetSek(budgetImpactSek)} />}
               {topic && <Fact label="Ämne" value={TOPIC_META[topic].label} />}
               <Fact label={decidedDate ? "Tid till beslut" : "Tid hittills"} value={durationSv(totalDays)} />
               <Fact label="Dokument i ärendet" value={String(timeline.length)} />
             </dl>
+            {affectedGroups.length > 0 && (
+              <div className="mt-5 border-t border-border pt-4">
+                <p className="text-xs font-medium text-muted-foreground">Berör främst</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {affectedGroups.map((g) => (
+                    <a
+                      key={g}
+                      href={`/lagforslag?grupp=${g}`}
+                      className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-border transition-colors hover:bg-primary hover:text-primary-foreground hover:ring-primary"
+                    >
+                      {AFFECTED_GROUP_META[g].short}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
               Alla dokument kommer från riksdagen och regeringen. Vi kopplar ihop dem automatiskt.{" "}
               <a href="/om#metod" className="text-primary hover:underline">
@@ -283,6 +369,105 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         </aside>
       </div>
     </div>
+  );
+}
+
+function ReviewSection({
+  currentIdx,
+  friction,
+  rationale,
+  remarks,
+  reviewDocs,
+}: {
+  currentIdx: number;
+  friction: FrictionLevel | null;
+  rationale: string | null;
+  remarks: ReviewRemarkItem[];
+  reviewDocs: CaseTimelineDocument[];
+}) {
+  const hasContent = remarks.length > 0 || reviewDocs.length > 0 || Boolean(rationale) || (friction !== null && friction !== "neutral");
+  const stance = friction && friction !== "neutral" ? reviewStanceMeta(friction) : null;
+
+  return (
+    <section className="rounded-3xl bg-surface p-6 sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="inline-flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <Scale className="h-5 w-5 text-primary" />
+            Remiss &amp; Lagrådet
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Synpunkter från remissinstanser och juridisk granskning innan riksdagen beslutar.
+          </p>
+        </div>
+        {stance && (
+          <span className={cn("rounded-full border px-3 py-1 text-xs font-semibold", stance.className)}>{stance.label}</span>
+        )}
+      </div>
+
+      {!hasContent ? (
+        <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
+          {currentIdx < 2
+            ? "Förslaget har inte nått remiss- eller Lagrådssteget ännu. När myndigheter, kommuner och Lagrådet granskat förslaget visas deras synpunkter och dokument här."
+            : "Inga detaljerade remiss- eller Lagrådssynpunkter är extraherade för det här ärendet ännu."}
+        </p>
+      ) : (
+        <div className="mt-6 space-y-6">
+          {rationale && (
+            <div className="rounded-2xl bg-white p-4 text-sm leading-relaxed text-foreground ring-1 ring-border/70">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Samlad bedömning</p>
+              <p className="mt-1.5">{rationale}</p>
+            </div>
+          )}
+
+          {remarks.length > 0 && (
+            <ul className="space-y-3">
+              {remarks.map((r) => {
+                const isLagradet = r.body.toLowerCase().includes("lagråd");
+                const meta = reviewStanceMeta(r.stance);
+                return (
+                  <li
+                    key={`${r.body}-${r.summary.slice(0, 24)}`}
+                    className={cn(
+                      "rounded-2xl bg-white p-4 ring-1",
+                      isLagradet ? "ring-primary/35" : "ring-border/70",
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold text-foreground">{r.body}</p>
+                      <span className={cn("rounded-full border px-2.5 py-0.5 text-xs font-medium", meta.className)}>
+                        {meta.label}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{r.summary}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {reviewDocs.length > 0 && (
+            <div className="border-t border-border pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Remiss- och lagrådsdokument ({reviewDocs.length})
+              </p>
+              <ul className="mt-3 space-y-2.5">
+                {reviewDocs.map((d) => (
+                  <li key={d.documentId} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-medium text-foreground">{docTypeLabel(d.docType)}</span>
+                      {d.canonicalCode && <span className="ml-1.5 text-xs text-muted-foreground">{d.canonicalCode}</span>}
+                      <span className="ml-2 text-xs text-muted-foreground">{formatDateSv(d.publishedDate)}</span>
+                    </span>
+                    <SourceLink href={d.sourceUrl}>Läs underlaget</SourceLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

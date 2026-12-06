@@ -1,5 +1,6 @@
 // Plain-Swedish labels, formatters and the 7 legislative steps shared by every page.
 import type {
+  AffectedGroup,
   AiBatchStatus,
   DocumentDocType,
   FrictionLevel,
@@ -225,6 +226,58 @@ export function outcomeLabel(level: FrictionLevel): string | null {
     case "neutral":
       return null;
   }
+}
+
+/** Stance label and styling for Lagrådet / remissinstans remarks. */
+export function reviewStanceMeta(level: FrictionLevel): { label: string; className: string } {
+  switch (level) {
+    case "approved":
+      return { label: "Tillstyrker", className: "bg-emerald-50 text-emerald-800 border-emerald-200/80" };
+    case "remarks":
+      return { label: "Har synpunkter", className: "bg-amber-50 text-amber-900 border-amber-200/80" };
+    case "rejected":
+      return { label: "Avstyrker", className: "bg-rose-50 text-rose-800 border-rose-200/80" };
+    case "neutral":
+      return { label: "Kommentar", className: "bg-black/[0.04] text-muted-foreground border-border" };
+  }
+}
+
+export const AFFECTED_GROUP_META: Record<AffectedGroup, { label: string; short: string }> = {
+  medborgare: { label: "Medborgare & hushåll", short: "Medborgare" },
+  barn_familj: { label: "Barn & familjer", short: "Barn & familj" },
+  pensionarer: { label: "Pensionärer & äldre", short: "Pensionärer" },
+  studerande: { label: "Elever & studenter", short: "Studerande" },
+  foretag: { label: "Företag & näringsliv", short: "Företag" },
+  kommuner: { label: "Kommuner", short: "Kommuner" },
+  regioner: { label: "Regioner & sjukvård", short: "Regioner" },
+  myndigheter: { label: "Statliga myndigheter", short: "Myndigheter" },
+  utlandska_medborgare: { label: "Utländska medborgare", short: "Utländska medborgare" },
+  civilsamhalle: { label: "Föreningar & civilsamhälle", short: "Civilsamhälle" },
+};
+
+export const AFFECTED_GROUP_ORDER = Object.keys(AFFECTED_GROUP_META) as AffectedGroup[];
+
+export function isAffectedGroup(value: string | undefined): value is AffectedGroup {
+  return !!value && value in AFFECTED_GROUP_META;
+}
+
+/** Concise Swedish budget formatting from state perspective (<0 cost, >0 saving/revenue, 0 within budget). */
+export function formatBudgetSek(sek: number): string {
+  if (sek === 0) return "Inom befintlig budget";
+  const sign = sek > 0 ? "+" : "−";
+  const abs = Math.abs(sek);
+  if (abs >= 1_000_000_000) {
+    const val = abs / 1_000_000_000;
+    return `${sign}${formatNumberSv(val, val >= 10 ? 0 : 1)} mdkr/år`;
+  }
+  if (abs >= 1_000_000) {
+    const val = abs / 1_000_000;
+    return `${sign}${formatNumberSv(val, val >= 10 ? 0 : 1)} mnkr/år`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}${formatNumberSv(Math.round(abs / 1_000))} tkr/år`;
+  }
+  return `${sign}${formatNumberSv(abs)} kr/år`;
 }
 
 /** Plain-Swedish everyday scope for every ministry. */

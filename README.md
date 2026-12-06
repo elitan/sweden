@@ -1,4 +1,4 @@
-# Regeringskollen — Sveriges regering (KPI & Org Chart)
+# Sweden — Sveriges regering (KPI & Org Chart)
 
 100 % automatisk KPI- och organisationsplattform för Sveriges regering, byggd på `elitan/northstack` (`v0.4.0`: Rust/axum/sqlx/SQLite + React 19/Tailwind v4/shadcn/ui i en binär) med strukturerad AI-berikning via Opper.ai.
 

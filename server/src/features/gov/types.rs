@@ -6,6 +6,7 @@ pub use crate::db::{
     DocumentSourceSystem, LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person,
     SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger, TenureRoleKind,
 };
+pub use crate::features::sync::enrichment::AffectedGroup;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -200,6 +201,12 @@ pub struct FeaturedCaseItem {
     pub topic: Option<DocumentEnrichmentTopic>,
     /// When the rules take effect, if a summarized document in the chain says so.
     pub in_force_date: Option<NaiveDate>,
+    /// Annual net effect on the state budget in SEK (<0 cost, >0 saving/revenue, 0 within budget).
+    pub budget_impact_sek: Option<i64>,
+    /// Short neutral Swedish sentence about the financial effect, if stated.
+    pub budget_impact_summary: Option<String>,
+    /// Canonical groups mainly affected ("Vem påverkas"), for filtering.
+    pub affected_groups: Vec<AffectedGroup>,
 }
 
 /// "Den senaste veckan" in numbers, for the top of `/`.
@@ -351,6 +358,15 @@ pub struct TenureHistoryItem {
     pub is_current: bool,
 }
 
+/// One named review body (e.g. Lagrådet, JK, SKR) and its main remark/stance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRemarkItem {
+    pub body: String,
+    pub stance: FrictionLevel,
+    pub summary: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct EnrichmentSummary {
@@ -367,6 +383,14 @@ pub struct EnrichmentSummary {
     pub topic: Option<DocumentEnrichmentTopic>,
     /// When the rules take effect, if the document says so (from prompt v3).
     pub in_force_date: Option<NaiveDate>,
+    /// Annual net effect on the state budget in SEK (from prompt v4).
+    pub budget_impact_sek: Option<i64>,
+    /// Short summary of financial consequences (from prompt v4).
+    pub budget_impact_summary: Option<String>,
+    /// Canonical affected groups (from prompt v4, or derived from `explainer.affected`).
+    pub affected_groups: Vec<AffectedGroup>,
+    /// Named review bodies (Lagrådet, remissinstanser) and their remarks (from prompt v4).
+    pub review_remarks: Vec<ReviewRemarkItem>,
 }
 
 /// "Förklarat enkelt" – the same five answers for every summarized document.
@@ -478,6 +502,10 @@ pub struct CaseDetailOutput {
     pub timeline: Vec<CaseTimelineDocument>,
     pub topic: Option<DocumentEnrichmentTopic>,
     pub in_force_date: Option<NaiveDate>,
+    pub budget_impact_sek: Option<i64>,
+    pub budget_impact_summary: Option<String>,
+    pub affected_groups: Vec<AffectedGroup>,
+    pub review_remarks: Vec<ReviewRemarkItem>,
 }
 
 // --- Status Page (/status) ---
