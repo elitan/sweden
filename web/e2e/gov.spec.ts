@@ -16,16 +16,17 @@ test.describe("Synced government platform E2E", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-    // 1. Start page: news first, faces, link to the process guide
+    // 1. Start page: the week in numbers, topics, news, link to the process guide
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Vad gör regeringen just nu?" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Senaste händelserna" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Senaste nytt" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vad vill du veta mer om?" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Lär dig hur det fungerar/i })).toBeVisible();
 
     // 2. Lagförslag: search and step filter live in the URL
     await page.goto("/lagforslag");
     await expect(page.getByRole("heading", { name: "Lagförslag", level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: /Riksdagen/ }).click();
+    await page.getByLabel("Filtrera på steg").selectOption("bet");
     await expect(page).toHaveURL(/steg=bet/);
     await page.getByLabel("Sök lagförslag").fill("zzzz-finns-inte");
     await expect(page.getByText(/Inga förslag matchar/)).toBeVisible();

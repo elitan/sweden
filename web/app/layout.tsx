@@ -32,20 +32,18 @@ export default function RootLayout({ children }: LayoutProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/75 backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-13 max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
           <Logo />
-          <nav aria-label="Huvudmeny" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Huvudmeny" className="hidden items-center gap-7 md:flex">
             {NAV.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 aria-current={item.match(pathname) ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3.5 py-1.5 text-sm transition-colors",
-                  item.match(pathname)
-                    ? "bg-accent font-medium text-accent-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                  "text-[13px] transition-colors",
+                  item.match(pathname) ? "font-medium text-foreground" : "text-foreground/60 hover:text-foreground",
                 )}
               >
                 {item.label}
@@ -81,10 +79,10 @@ export default function RootLayout({ children }: LayoutProps) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 pt-10 sm:px-8 sm:pt-14">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-28 pt-12 sm:px-8 sm:pt-20">{children}</main>
 
-      <footer className="border-t border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 text-sm sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
+      <footer className="bg-surface">
+        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-14 text-[13px] sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
           <div className="max-w-sm">
             <Logo />
             <p className="mt-3 leading-relaxed text-muted-foreground">

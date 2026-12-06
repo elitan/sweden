@@ -801,6 +801,8 @@ async fn apply_enrichment(
             .map(str::trim)
             .filter(|s| !s.is_empty()),
         Some(&explainer_json),
+        Some(out.topic),
+        out.in_force(),
     )
     .await?;
     if let Some(fr) = out.friction_rating {

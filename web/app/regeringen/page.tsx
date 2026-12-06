@@ -79,7 +79,7 @@ export default function GovernmentPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border p-6 sm:p-8">
+      <section className="rounded-3xl bg-surface p-6 sm:p-10">
         <h2 className="text-lg font-semibold tracking-tight">Myndigheterna styrs gemensamt</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
           Varje myndighet hör till ett departement, men en enskild minister får inte styra hur en myndighet hanterar ett
@@ -111,7 +111,7 @@ function MinisterTile({ m, compact }: { m: MinisterBadge; compact?: boolean }) {
 function DepartmentCard({ d }: { d: OrgDepartmentNode }) {
   const ongoing = d.kpis.pipeline.total - d.kpis.pipeline.bet - d.kpis.pipeline.sfs;
   return (
-    <article id={d.slug} className="scroll-mt-24 rounded-3xl border border-border p-6 sm:p-7">
+    <article id={d.slug} className="scroll-mt-24 rounded-3xl bg-surface p-6 sm:p-8">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-lg font-semibold tracking-tight">{d.name}</h3>

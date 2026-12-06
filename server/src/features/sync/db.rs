@@ -7,9 +7,10 @@ use uuid::Uuid;
 
 use crate::db::{
     AiBatch, AiBatchItem, AiBatchItemStatus, AiBatchStatus, ChainDocumentLinkSource,
-    ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating, DocumentOutcome,
-    DocumentSourceSystem, LegislativeChainCurrentStage, LegislativeChainFrictionRating, SyncRun,
-    SyncRunMode, SyncRunStatus, SyncRunTrigger, TenureRoleKind,
+    ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic,
+    DocumentOutcome, DocumentSourceSystem, LegislativeChainCurrentStage,
+    LegislativeChainFrictionRating, SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger,
+    TenureRoleKind,
 };
 use crate::features::sync::chain_linker::LinkableDocument;
 
@@ -870,14 +871,17 @@ pub async fn upsert_document_enrichment<'e>(
     friction_rating: Option<DocumentEnrichmentFrictionRating>,
     friction_rationale: Option<&str>,
     explainer_json: Option<&serde_json::Value>,
+    topic: Option<DocumentEnrichmentTopic>,
+    in_force_date: Option<NaiveDate>,
 ) -> sqlx::Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO document_enrichments (
              id, document_id, prompt_version, model, headline, summary,
-             impacts_json, friction_rating, friction_rationale, explainer_json
+             impacts_json, friction_rating, friction_rationale, explainer_json,
+             topic, in_force_date
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT(document_id, prompt_version) DO UPDATE SET
              model = excluded.model,
              headline = excluded.headline,
@@ -885,7 +889,9 @@ pub async fn upsert_document_enrichment<'e>(
              impacts_json = excluded.impacts_json,
              friction_rating = excluded.friction_rating,
              friction_rationale = excluded.friction_rationale,
-             explainer_json = excluded.explainer_json",
+             explainer_json = excluded.explainer_json,
+             topic = excluded.topic,
+             in_force_date = excluded.in_force_date",
         id,
         document_id,
         prompt_version,
@@ -896,6 +902,8 @@ pub async fn upsert_document_enrichment<'e>(
         friction_rating,
         friction_rationale,
         explainer_json,
+        topic,
+        in_force_date,
     )
     .execute(db)
     .await?;

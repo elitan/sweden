@@ -169,8 +169,8 @@ export function PageIntro({
   return (
     <header className="max-w-3xl">
       {eyebrow && <p className="text-sm font-medium text-primary">{eyebrow}</p>}
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">{title}</h1>
-      {lead && <p className="mt-4 text-lg leading-relaxed text-muted-foreground">{lead}</p>}
+      <h1 className="mt-3 text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.035em] text-foreground sm:text-6xl">{title}</h1>
+      {lead && <p className="mt-5 text-lg leading-snug text-muted-foreground sm:text-xl">{lead}</p>}
       {children}
     </header>
   );
@@ -188,10 +188,10 @@ export function SectionHeader({
   linkLabel?: string;
 }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
+    <div className="mb-7 flex items-end justify-between gap-4">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{title}</h2>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+        <h2 className="text-2xl font-semibold tracking-[-0.028em] text-foreground sm:text-[2rem] sm:leading-tight">{title}</h2>
+        {description && <p className="mt-1.5 text-base text-muted-foreground">{description}</p>}
       </div>
       {href && <MoreLink href={href}>{linkLabel}</MoreLink>}
     </div>
@@ -252,12 +252,12 @@ export function Stat({
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("rounded-2xl border border-border bg-card", className)}>{children}</div>;
+  return <div className={cn("rounded-3xl bg-surface", className)}>{children}</div>;
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
+    <div className="rounded-3xl bg-surface px-6 py-12 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );

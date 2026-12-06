@@ -11,11 +11,13 @@ import {
   documentSentence,
   durationSv,
   formatDateSv,
+  isDecided,
   outcomeLabel,
   relativeDateSv,
   stageIndex,
   type StageKey,
 } from "../../components/labels";
+import { TOPIC_META, TopicTag } from "../../components/topics";
 import { FaceStack, SourceLink, StageDots, SummaryBlock } from "../../components/ui";
 
 /** A short, human excerpt (e.g. a report's subtitle), skipping raw text dumps that just repeat the title. */
@@ -28,7 +30,7 @@ function usableExcerpt(doc: CaseTimelineDocument, caseTitle: string): string | n
 
 export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) {
   const data = api.gov.caseDetail.useQuery({ slug: params.slug });
-  const { title, currentStage, startedDate, latestDate, decidedDate, department, departmentMinisters, leadEnrichment, timeline } = data;
+  const { title, currentStage, startedDate, latestDate, decidedDate, department, departmentMinisters, leadEnrichment, timeline, topic, inForceDate } = data;
 
   const currentIdx = stageIndex(currentStage);
   const done = currentStage === "sfs";
@@ -77,8 +79,11 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
       </a>
 
       <header className="max-w-3xl">
-        <p className="text-sm font-medium text-primary">{department?.name ?? "Regeringen"}</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{headline}</h1>
+        <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-primary">
+          <TopicTag topic={topic} />
+          {department?.name ?? "Regeringen"}
+        </p>
+        <h1 className="mt-3 text-[2.25rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">{headline}</h1>
         {headline !== title && <p className="mt-3 text-base text-muted-foreground">Officiell titel: {title}</p>}
         {lead && (
           <a href={`/minister/${lead.slug}`} className="group mt-6 inline-flex items-center gap-3">
@@ -104,15 +109,25 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
           <p className="mt-1 text-2xl font-semibold tracking-tight">{durationSv(totalDays)}</p>
           <p className="text-sm text-muted-foreground">Startade {formatDateSv(startedDate)}</p>
         </div>
-        <div>
-          <p className="text-sm text-muted-foreground">Senaste nytt</p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight">{relativeDateSv(latestDate)}</p>
-          <p className="text-sm text-muted-foreground">{formatDateSv(latestDate)}</p>
-        </div>
+        {inForceDate ? (
+          <div>
+            <p className="text-sm text-muted-foreground">När börjar det gälla?</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight">{formatDateSv(inForceDate)}</p>
+            <p className="text-sm text-muted-foreground">
+              {isDecided(currentStage) ? "Enligt riksdagens beslut" : "Föreslaget datum – kan ändras"}
+            </p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-sm text-muted-foreground">Senaste nytt</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight">{relativeDateSv(latestDate)}</p>
+            <p className="text-sm text-muted-foreground">{formatDateSv(latestDate)}</p>
+          </div>
+        )}
       </section>
 
       {/* Tracker + now / next */}
-      <section className="rounded-3xl border border-border p-6 sm:p-8">
+      <section className="rounded-3xl bg-surface p-6 sm:p-10">
         <ol className="hidden grid-cols-7 sm:grid">
           {STAGE_ORDER.map((s, i) => {
             const reached = i <= currentIdx;
@@ -246,13 +261,15 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         </div>
 
         <aside className="space-y-8">
-          <div className="rounded-2xl border border-border p-5 text-sm">
+          <div className="rounded-3xl bg-surface p-6 text-sm">
             <h2 className="font-semibold text-foreground">Fakta</h2>
             <dl className="mt-4 space-y-3">
               <Fact label="Ansvarigt departement" value={department?.name ?? "—"} />
               <Fact label="Första dokumentet" value={formatDateSv(startedDate)} />
               <Fact label="Senaste dokumentet" value={formatDateSv(latestDate)} />
               {decidedDate && <Fact label="Riksdagen beslutade" value={formatDateSv(decidedDate)} />}
+              {inForceDate && <Fact label="Börjar gälla" value={formatDateSv(inForceDate)} />}
+              {topic && <Fact label="Ämne" value={TOPIC_META[topic].label} />}
               <Fact label={decidedDate ? "Tid till beslut" : "Tid hittills"} value={durationSv(totalDays)} />
               <Fact label="Dokument i ärendet" value={String(timeline.length)} />
             </dl>
@@ -282,7 +299,7 @@ function DocumentCard({ doc: d, caseTitle }: { doc: CaseTimelineDocument; caseTi
   const outcome = d.outcome ? outcomeLabel(d.outcome) : null;
   const excerpt = d.enrichment?.summary || usableExcerpt(d, caseTitle);
   return (
-    <li className="rounded-2xl border border-border p-4 sm:p-5">
+    <li className="rounded-2xl bg-surface p-4 sm:p-5">
       <p className="text-xs text-muted-foreground">
         {formatDateSv(d.publishedDate)} · {d.canonicalCode ?? docTypeLabel(d.docType)}
       </p>

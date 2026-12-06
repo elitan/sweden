@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use chrono::Utc;
+use chrono::{Duration, NaiveDate, Utc};
 use northstack::{Ctx, RpcError, RpcResult};
 use uuid::Uuid;
 
@@ -38,7 +38,7 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         db::list_all_chains_for_kpi(pool),
         db::list_all_docs_for_kpi(pool),
         db::get_latest_successful_sync(pool),
-        db::list_featured_cases(pool, 60),
+        db::list_featured_cases(pool, 5000),
         db::list_recent_events(pool, 24),
     )?;
 
@@ -170,10 +170,20 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         .filter_map(|d| d.ministers.first().map(|m| (d.code.clone(), m.clone())))
         .collect();
 
-    let featured_cases: Vec<FeaturedCaseItem> = featured_rows
+    let all_cases: Vec<FeaturedCaseItem> = featured_rows
         .into_iter()
         .map(|r| to_featured_case(r, &leads_by_code))
         .collect();
+    let week = week_digest(&docs, &all_cases, as_of);
+    let topics = topic_counts(&all_cases);
+    let mut upcoming: Vec<FeaturedCaseItem> = all_cases
+        .iter()
+        .filter(|c| c.in_force_date.is_some_and(|d| d >= as_of))
+        .cloned()
+        .collect();
+    upcoming.sort_by_key(|c| (c.in_force_date, std::cmp::Reverse(c.latest_date)));
+    upcoming.truncate(12);
+    let featured_cases: Vec<FeaturedCaseItem> = all_cases.into_iter().take(24).collect();
 
     let latest_events: Vec<EventItem> = event_rows
         .into_iter()
@@ -202,6 +212,9 @@ pub async fn overview(ctx: Ctx<AppState>, _input: ()) -> RpcResult<OverviewOutpu
         featured_cases,
         latest_events,
         parties: parties_set.into_iter().collect(),
+        week,
+        upcoming,
+        topics,
     })
 }
 
@@ -273,6 +286,9 @@ fn to_featured_case(
         .ai_impacts_json
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
+    let topic = r
+        .topic
+        .or_else(|| r.department_code.as_deref().and_then(topic_for_department));
     FeaturedCaseItem {
         lead_minister: r
             .department_code
@@ -295,7 +311,103 @@ fn to_featured_case(
         ai_headline: r.ai_headline,
         ai_summary: r.ai_summary,
         ai_impacts,
+        topic,
+        in_force_date: r.in_force_date,
     }
+}
+
+/// Fallback topic for proposals that are not summarized yet, from the responsible department.
+pub(crate) fn topic_for_department(code: &str) -> Option<DocumentEnrichmentTopic> {
+    use DocumentEnrichmentTopic as T;
+    Some(match code {
+        "A" | "N" => T::Arbete,
+        "Fi" => T::Ekonomi,
+        "Fö" => T::Forsvar,
+        "Ju" => T::Brott,
+        "KN" | "M" => T::Miljo,
+        "Ku" | "SB" => T::Demokrati,
+        "LI" | "I" => T::Boende,
+        "S" => T::Vard,
+        "U" => T::Skola,
+        "UD" => T::Omvarld,
+        _ => return None,
+    })
+}
+
+const NEW_PROPOSAL_TYPES: [DocumentDocType; 5] = [
+    DocumentDocType::Dir,
+    DocumentDocType::Sou,
+    DocumentDocType::Ds,
+    DocumentDocType::Lagradsremiss,
+    DocumentDocType::Prop,
+];
+
+/// Counts for the last 7 days; widened to 30 when fewer than three things happened.
+fn week_digest(
+    docs: &[db::DocOverviewRecord],
+    cases: &[FeaturedCaseItem],
+    as_of: NaiveDate,
+) -> WeekDigest {
+    let count = |days: i64| {
+        let from = as_of - Duration::days(days);
+        let in_window =
+            |d: &&db::DocOverviewRecord| d.published_date > from && d.published_date <= as_of;
+        let new = docs
+            .iter()
+            .filter(in_window)
+            .filter(|d| NEW_PROPOSAL_TYPES.contains(&d.doc_type))
+            .count() as i64;
+        let decided = docs
+            .iter()
+            .filter(in_window)
+            .filter(|d| matches!(d.doc_type, DocumentDocType::Bet | DocumentDocType::Sfs))
+            .count() as i64;
+        (from, new, decided)
+    };
+    let (mut days, (mut from, mut new, mut decided)) = (7, count(7));
+    if new + decided < 3 {
+        days = 30;
+        (from, new, decided) = count(30);
+    }
+    let horizon = as_of + Duration::days(90);
+    let in_force_soon = cases
+        .iter()
+        .filter(|c| c.in_force_date.is_some_and(|d| d >= as_of && d <= horizon))
+        .count() as i64;
+    WeekDigest {
+        from: from + Duration::days(1),
+        to: as_of,
+        days,
+        new_proposals: new,
+        decided,
+        in_force_soon,
+    }
+}
+
+fn topic_counts(cases: &[FeaturedCaseItem]) -> Vec<TopicCount> {
+    let mut by_topic: HashMap<DocumentEnrichmentTopic, (i64, i64)> = HashMap::new();
+    for c in cases {
+        if let Some(t) = c.topic {
+            let entry = by_topic.entry(t).or_default();
+            entry.1 += 1;
+            if !matches!(
+                c.current_stage,
+                LegislativeChainCurrentStage::Bet | LegislativeChainCurrentStage::Sfs
+            ) {
+                entry.0 += 1;
+            }
+        }
+    }
+    let mut out: Vec<TopicCount> = by_topic
+        .into_iter()
+        .map(|(topic, (active, total))| TopicCount {
+            topic,
+            active,
+            total,
+        })
+        .collect();
+    out.sort_by_key(|t| (std::cmp::Reverse(t.total), t.topic as u8));
+    out
 }
 
 /// Orders a department's ministers so its head (departementschef) comes first: the prime
@@ -626,6 +738,8 @@ pub async fn minister_detail(
                     r.enrich_friction_rating,
                     r.enrich_friction_rationale,
                     r.enrich_explainer_json,
+                    r.enrich_topic,
+                    r.enrich_in_force_date,
                 );
                 ChangelogEntry {
                     document_id: r.document_id,
@@ -730,6 +844,8 @@ pub async fn case_detail(
                 r.enrich_friction_rating,
                 r.enrich_friction_rationale,
                 r.enrich_explainer_json,
+                r.enrich_topic,
+                r.enrich_in_force_date,
             );
             CaseTimelineDocument {
                 document_id: r.document_id,
@@ -782,6 +898,30 @@ pub async fn case_detail(
         if days > 0 { Some(days) } else { None }
     });
 
+    let topic = lead_enrichment.as_ref().and_then(|e| e.topic).or_else(|| {
+        department
+            .as_ref()
+            .and_then(|d| topic_for_department(&d.code))
+    });
+    // The law or the Riksdag decision states the date most reliably, then the bill.
+    let force_rank = |t: DocumentDocType| match t {
+        DocumentDocType::Sfs => 0,
+        DocumentDocType::Bet => 1,
+        DocumentDocType::Prop => 2,
+        DocumentDocType::Lagradsremiss => 3,
+        _ => 4,
+    };
+    let in_force_date = timeline
+        .iter()
+        .filter_map(|t| {
+            t.enrichment
+                .as_ref()
+                .and_then(|e| e.in_force_date)
+                .map(|d| (force_rank(t.doc_type), d))
+        })
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, d)| d);
+
     Ok(CaseDetailOutput {
         id: header.id,
         slug: header.slug,
@@ -797,6 +937,8 @@ pub async fn case_detail(
         department_ministers,
         lead_enrichment,
         timeline,
+        topic,
+        in_force_date,
     })
 }
 
@@ -930,6 +1072,8 @@ fn build_enrichment_summary(
     friction_rating: Option<DocumentEnrichmentFrictionRating>,
     friction_rationale: Option<String>,
     explainer_json: Option<serde_json::Value>,
+    topic: Option<DocumentEnrichmentTopic>,
+    in_force_date: Option<NaiveDate>,
 ) -> Option<EnrichmentSummary> {
     let headline = headline?;
     let summary = summary?;
@@ -945,6 +1089,8 @@ fn build_enrichment_summary(
         impacts,
         friction_rating: friction_rating.map(FrictionLevel::from),
         friction_rationale,
+        topic,
+        in_force_date,
         explainer: explainer_json
             .and_then(|v| serde_json::from_value::<Explainer>(v).ok())
             .map(|e| PlainExplainer {

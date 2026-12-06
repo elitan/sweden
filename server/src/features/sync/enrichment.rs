@@ -7,11 +7,13 @@ use anyhow::bail;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::db::{DocumentDocType, DocumentEnrichmentFrictionRating};
+use chrono::NaiveDate;
+
+use crate::db::{DocumentDocType, DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic};
 
 /// Current prompt version key stored in `document_enrichments.prompt_version`.
 /// Bump this only when intentionally re-enriching existing documents under a new prompt.
-pub const CURRENT_PROMPT_VERSION: &str = "v2";
+pub const CURRENT_PROMPT_VERSION: &str = "v3";
 
 /// Max characters of document body text sent to the model.
 pub const MAX_FULL_TEXT_CHARS: usize = 14_000;
@@ -31,6 +33,20 @@ pub struct EnrichmentOutput {
     pub friction_rationale: Option<String>,
     /// Plain-language explainer for citizens (problem, proposal, effect, example, who is affected).
     pub explainer: Explainer,
+    /// The everyday topic the document is mainly about (for browsing by subject).
+    pub topic: DocumentEnrichmentTopic,
+    /// When the proposed or decided rules take effect, if the document says so.
+    /// Kept as text so one malformed date never discards the whole summary; see [`Self::in_force`].
+    pub in_force_date: Option<String>,
+}
+
+impl EnrichmentOutput {
+    /// The in-force date when the model returned a valid `YYYY-MM-DD` date.
+    pub fn in_force(&self) -> Option<NaiveDate> {
+        self.in_force_date
+            .as_deref()
+            .and_then(|s| NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok())
+    }
 }
 
 /// "Förklarat enkelt": always the same five questions, so every proposal reads the same way.
@@ -72,7 +88,9 @@ pub(crate) fn strict_output_schema() -> Value {
             "impacts",
             "friction_rating",
             "friction_rationale",
-            "explainer"
+            "explainer",
+            "topic",
+            "in_force_date"
         ],
         "properties": {
             "headline": {
@@ -100,6 +118,15 @@ pub(crate) fn strict_output_schema() -> Value {
             "friction_rationale": {
                 "anyOf": [{ "type": "string" }, { "type": "null" }],
                 "description": "En kort saklig motivering på svenska om friction_rating är satt, annars null."
+            },
+            "topic": {
+                "type": "string",
+                "enum": ["vard", "skola", "brott", "ekonomi", "arbete", "migration", "miljo", "forsvar", "boende", "familj", "demokrati", "omvarld"],
+                "description": "Det vardagsämne dokumentet främst handlar om: vard = vård, omsorg, hälsa, apotek; skola = förskola, skola, högskola, forskning; brott = brott, polis, domstolar, trygghet; ekonomi = skatter, statsbudget, finansmarknad, bank; arbete = jobb, arbetsmarknad, företag, näringsliv; migration = migration, medborgarskap, integration; miljo = klimat, miljö, energi, jordbruk, djur; forsvar = försvar, krisberedskap, säkerhet; boende = bostäder, byggande, trafik, infrastruktur, post; familj = familj, barn, pension, socialförsäkring, sjukpenning; demokrati = val, grundlag, myndigheter, kultur, medier, idrott, digitalisering; omvarld = EU, utrikes, bistånd, handel med omvärlden."
+            },
+            "in_force_date": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }],
+                "description": "Datum (ÅÅÅÅ-MM-DD) då de nya reglerna föreslås träda i kraft eller börjar gälla, endast om dokumentet uttryckligen anger det (t.ex. 'den 1 juli 2027'). Annars null."
             },
             "explainer": {
                 "type": "object",
@@ -140,6 +167,7 @@ pub(crate) fn build_messages(req: &EnrichmentRequest) -> Value {
         Håll dig till underlaget. Beskriv problem och väntad effekt så som dokumentet självt beskriver dem \
         (t.ex. 'Enligt regeringen …'). Exemplet ska vara konkret och vardagligt och följa direkt av förslaget; \
         hitta inte på siffror eller fakta. Om underlaget är tunt: skriv det du säkert kan säga och var försiktig. \
+        Välj det ämne en vanlig person skulle leta under. Ange in_force_date bara om datumet står i texten. \
         Sätt friction_rating endast när underlaget innehåller remiss-, lagråds- eller utskottsbedömning; annars null.";
 
     let doc_type_label = doc_type_swedish_label(req.doc_type);
@@ -241,6 +269,8 @@ mod tests {
             impacts: vec!["Tydligare tillståndskrav".into()],
             friction_rating: Some(DocumentEnrichmentFrictionRating::Neutral),
             friction_rationale: Some("Ingen formell avvikelse noterad i underlaget.".into()),
+            topic: DocumentEnrichmentTopic::Brott,
+            in_force_date: Some("2027-07-01".into()),
             explainer: Explainer {
                 problem: "Enligt regeringen är reglerna för transporter otydliga.".into(),
                 proposal: "Transporter av vapen ska kräva tillstånd.".into(),
@@ -250,6 +280,10 @@ mod tests {
             },
         };
         assert!(validate_enrichment_output(&valid).is_ok());
+        assert_eq!(valid.in_force(), NaiveDate::from_ymd_opt(2027, 7, 1));
+        let mut bad_date = valid.clone();
+        bad_date.in_force_date = Some("1 juli 2027".into());
+        assert_eq!(bad_date.in_force(), None);
 
         let mut empty_example = valid.clone();
         empty_example.explainer.example = " ".into();

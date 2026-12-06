@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::db::{
     Agency, ChainDocumentLinkSource, ChainDocumentStage, Department, DocumentDocType,
-    DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
-    LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person, SyncRun, TenureRoleKind,
+    DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic, DocumentOutcome,
+    DocumentSourceSystem, LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person,
+    SyncRun, TenureRoleKind,
 };
 use crate::features::sync::enrichment::CURRENT_PROMPT_VERSION;
 
@@ -358,6 +359,8 @@ pub struct ChangelogRow {
     pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
     pub enrich_friction_rationale: Option<String>,
     pub enrich_explainer_json: Option<serde_json::Value>,
+    pub enrich_topic: Option<DocumentEnrichmentTopic>,
+    pub enrich_in_force_date: Option<NaiveDate>,
 }
 
 pub async fn list_department_changelog(
@@ -381,7 +384,9 @@ pub async fn list_department_changelog(
                   e.impacts_json AS "enrich_impacts_json: serde_json::Value",
                   e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
                   e.friction_rationale AS "enrich_friction_rationale: String",
-                  e.explainer_json AS "enrich_explainer_json: serde_json::Value"
+                  e.explainer_json AS "enrich_explainer_json: serde_json::Value",
+                  e.topic AS "enrich_topic: DocumentEnrichmentTopic",
+                  e.in_force_date AS "enrich_in_force_date: NaiveDate"
            FROM documents d
            LEFT JOIN document_enrichments e
              ON e.id = (SELECT e2.id FROM document_enrichments e2
@@ -450,6 +455,8 @@ pub struct CaseTimelineRow {
     pub enrich_friction_rating: Option<DocumentEnrichmentFrictionRating>,
     pub enrich_friction_rationale: Option<String>,
     pub enrich_explainer_json: Option<serde_json::Value>,
+    pub enrich_topic: Option<DocumentEnrichmentTopic>,
+    pub enrich_in_force_date: Option<NaiveDate>,
 }
 
 pub async fn list_case_timeline(
@@ -471,7 +478,9 @@ pub async fn list_case_timeline(
                   e.impacts_json AS "enrich_impacts_json: serde_json::Value",
                   e.friction_rating AS "enrich_friction_rating: DocumentEnrichmentFrictionRating",
                   e.friction_rationale AS "enrich_friction_rationale: String",
-                  e.explainer_json AS "enrich_explainer_json: serde_json::Value"
+                  e.explainer_json AS "enrich_explainer_json: serde_json::Value",
+                  e.topic AS "enrich_topic: DocumentEnrichmentTopic",
+                  e.in_force_date AS "enrich_in_force_date: NaiveDate"
            FROM chain_documents cd
            JOIN documents d ON d.id = cd.document_id
            LEFT JOIN document_enrichments e
@@ -517,10 +526,14 @@ pub struct FeaturedCaseRow {
     pub ai_headline: Option<String>,
     pub ai_summary: Option<String>,
     pub ai_impacts_json: Option<serde_json::Value>,
+    pub topic: Option<DocumentEnrichmentTopic>,
+    pub in_force_date: Option<NaiveDate>,
 }
 
-/// Recent legislative chains across all stages, prioritizing AI-enriched and multi-stage cases
-/// for the visual "Så blir en idé till lag" funnel & plain-Swedish highlights on `/`.
+/// Legislative chains with their best summary: current prompt version first, then the most
+/// authoritative document (prop > lagrådsremiss > SOU/Ds > remiss > dir), then the newest.
+/// The in-force date comes from the most authoritative summary that states one.
+/// Summarized chains come first, then newest activity.
 pub async fn list_featured_cases(
     db: &SqlitePool,
     limit: i64,
@@ -528,7 +541,29 @@ pub async fn list_featured_cases(
     let pv = CURRENT_PROMPT_VERSION;
     sqlx::query_as!(
         FeaturedCaseRow,
-        r#"SELECT c.id, c.slug, c.title, c.current_stage,
+        r#"WITH ranked AS (
+               SELECT cd.chain_id, e.headline, e.summary, e.impacts_json, e.topic, e.in_force_date,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY cd.chain_id
+                        ORDER BY (e.prompt_version = $1) DESC,
+                          CASE d.doc_type
+                            WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
+                            WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
+                          e.created_at DESC
+                      ) AS rn,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY cd.chain_id
+                        ORDER BY (e.in_force_date IS NOT NULL) DESC,
+                          CASE d.doc_type
+                            WHEN 'sfs' THEN 0 WHEN 'bet' THEN 1 WHEN 'prop' THEN 2 WHEN 'lagradsremiss' THEN 3
+                            ELSE 4 END ASC,
+                          e.created_at DESC
+                      ) AS force_rn
+               FROM chain_documents cd
+               JOIN document_enrichments e ON e.document_id = cd.document_id
+               JOIN documents d ON d.id = cd.document_id
+           )
+           SELECT c.id, c.slug, c.title, c.current_stage,
                   dept.code AS "department_code: String",
                   dept.name AS "department_name: String",
                   dept.slug AS "department_slug: String",
@@ -539,43 +574,16 @@ pub async fn list_featured_cases(
                    WHERE cd.chain_id = c.id AND d.canonical_code IS NOT NULL
                    ORDER BY d.published_date DESC, d.id DESC
                    LIMIT 1) AS "primary_code: String",
-                  (SELECT e.headline FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id
-                   WHERE cd.chain_id = c.id
-                   ORDER BY (e.prompt_version = $1) DESC,
-                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
-                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
-                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
-                     e.created_at DESC
-                   LIMIT 1) AS "ai_headline: String",
-                  (SELECT e.summary FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id
-                   WHERE cd.chain_id = c.id
-                   ORDER BY (e.prompt_version = $1) DESC,
-                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
-                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
-                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
-                     e.created_at DESC
-                   LIMIT 1) AS "ai_summary: String",
-                  (SELECT e.impacts_json FROM chain_documents cd
-                   JOIN document_enrichments e ON e.document_id = cd.document_id
-                   WHERE cd.chain_id = c.id
-                   ORDER BY (e.prompt_version = $1) DESC,
-                     CASE (SELECT dd.doc_type FROM documents dd WHERE dd.id = e.document_id)
-                       WHEN 'prop' THEN 0 WHEN 'lagradsremiss' THEN 1 WHEN 'sou' THEN 2 WHEN 'ds' THEN 2
-                       WHEN 'remiss' THEN 3 WHEN 'dir' THEN 4 ELSE 5 END ASC,
-                     e.created_at DESC
-                   LIMIT 1) AS "ai_impacts_json: serde_json::Value"
+                  lead.headline AS "ai_headline: String",
+                  lead.summary AS "ai_summary: String",
+                  lead.impacts_json AS "ai_impacts_json: serde_json::Value",
+                  lead.topic AS "topic: DocumentEnrichmentTopic",
+                  force.in_force_date AS "in_force_date: NaiveDate"
            FROM legislative_chains c
            LEFT JOIN departments dept ON dept.id = c.department_id
-           ORDER BY
-             CASE WHEN EXISTS (
-               SELECT 1 FROM chain_documents cd
-               JOIN document_enrichments e ON e.document_id = cd.document_id
-               WHERE cd.chain_id = c.id
-             ) THEN 0 ELSE 1 END ASC,
-             c.latest_date DESC,
-             c.id DESC
+           LEFT JOIN ranked lead ON lead.chain_id = c.id AND lead.rn = 1
+           LEFT JOIN ranked force ON force.chain_id = c.id AND force.force_rn = 1
+           ORDER BY (lead.chain_id IS NOT NULL) DESC, c.latest_date DESC, c.id DESC
            LIMIT $2"#,
         pv,
         limit,

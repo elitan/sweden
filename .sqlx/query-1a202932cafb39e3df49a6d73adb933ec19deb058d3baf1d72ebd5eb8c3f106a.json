@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
+  "query": "SELECT d.id AS document_id, d.external_id, d.doc_type,\n                  cd.stage, cd.link_source, cd.matched_citation,\n                  d.canonical_code, d.title, d.published_date, d.decided_date,\n                  d.committee_code, d.status_text, d.outcome, d.source_system,\n                  d.source_url, d.summary_excerpt,\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\",\n                  e.topic AS \"enrich_topic: DocumentEnrichmentTopic\",\n                  e.in_force_date AS \"enrich_in_force_date: NaiveDate\"\n           FROM chain_documents cd\n           JOIN documents d ON d.id = cd.document_id\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE cd.chain_id = $1\n           ORDER BY\n             CASE cd.stage\n               WHEN 'dir' THEN 0\n               WHEN 'sou' THEN 1\n               WHEN 'remiss' THEN 2\n               WHEN 'lagradsremiss' THEN 3\n               WHEN 'prop' THEN 4\n               WHEN 'bet' THEN 5\n               WHEN 'sfs' THEN 6\n               ELSE 7\n             END ASC,\n             d.published_date ASC,\n             d.id ASC",
   "describe": {
     "columns": [
       {
@@ -266,6 +266,28 @@
             "name": "explainer_json"
           }
         }
+      },
+      {
+        "name": "enrich_topic: DocumentEnrichmentTopic",
+        "ordinal": 24,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "name": "enrich_in_force_date: NaiveDate",
+        "ordinal": 25,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "in_force_date"
+          }
+        }
       }
     ],
     "parameters": {
@@ -295,8 +317,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "c6a697db8b58d1799a0667adb7a95accc6ba2dd9ba71dceda55a52e93b4c2d17"
+  "hash": "1a202932cafb39e3df49a6d73adb933ec19deb058d3baf1d72ebd5eb8c3f106a"
 }

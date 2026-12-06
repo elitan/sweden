@@ -63,7 +63,7 @@ export default function HowALawIsMadePage() {
                   </div>
                 </dl>
 
-                <div className="mt-6 rounded-2xl border border-border p-5">
+                <div className="mt-6 rounded-2xl bg-surface p-5">
                   <p className="text-sm font-medium text-foreground">
                     Just nu: <span className="tabular-nums">{here.length}</span> förslag i det här steget
                   </p>

@@ -8,8 +8,8 @@ use chrono::NaiveDate;
 use northstack::testing::{Client, TestDb};
 use serde_json::json;
 use server::db::{
-    AiBatchStatus, DocumentDocType, DocumentEnrichmentFrictionRating, DocumentSourceSystem,
-    SyncRunMode,
+    AiBatchStatus, DocumentDocType, DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic,
+    DocumentSourceSystem, SyncRunMode,
 };
 use server::features::sync::batch::{
     BatchEnrichmentClient, BatchResultEntry, BatchResultsChunk, BatchStatusInfo,
@@ -143,6 +143,8 @@ impl BatchEnrichmentClient for MockOpperBatchClient {
                                 .to_string(),
                             affected: "Föräldrar, Försäkringskassan".to_string(),
                         },
+                        topic: DocumentEnrichmentTopic::Familj,
+                        in_force_date: Some("2027-01-01".to_string()),
                     }),
                 })
                 .collect();

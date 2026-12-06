@@ -5,26 +5,26 @@
 :root {
   /* Light, calm, "modern myndighet": white surfaces, ink text, one Swedish blue accent. */
   --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0.01 255);
+  --foreground: oklch(0.21 0.003 286); /* #1d1d1f */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.01 255);
+  --card-foreground: oklch(0.21 0.003 286);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.01 255);
+  --popover-foreground: oklch(0.21 0.003 286);
   --primary: oklch(0.43 0.12 250); /* #005293-ish, Swedish blue */
   --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.975 0.003 250);
   --secondary-foreground: oklch(0.25 0.01 255);
   --muted: oklch(0.975 0.003 250);
-  --muted-foreground: oklch(0.52 0.012 255);
-  --accent: oklch(0.965 0.012 250);
+  --muted-foreground: oklch(0.53 0.006 286); /* #6e6e73 */
+  --accent: oklch(0.955 0.018 250);
   --accent-foreground: oklch(0.38 0.12 250);
   --destructive: oklch(0.577 0.2 27);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.92 0.004 255);
+  --border: oklch(0.925 0.002 286);
   --input: oklch(0.9 0.004 255);
   --ring: oklch(0.55 0.12 250);
   --highlight: oklch(0.85 0.15 90); /* Swedish yellow, used for "you are here" */
-  --surface: oklch(0.982 0.002 250);
+  --surface: oklch(0.973 0.002 286); /* #f5f5f7 */
   --radius: 0.75rem;
 }
 
@@ -65,12 +65,12 @@
   }
   body {
     @apply bg-background text-foreground antialiased selection:bg-primary/15;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-    font-feature-settings: "cv11", "ss01";
+    /* San Francisco on Apple devices, Inter everywhere else. */
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
     text-rendering: optimizeLegibility;
   }
   h1, h2, h3 {
-    letter-spacing: -0.02em;
+    letter-spacing: -0.022em;
     text-wrap: balance;
   }
   p {

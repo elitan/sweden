@@ -2,9 +2,9 @@
 
 pub use crate::db::{
     Agency, AiBatch, AiBatchStatus, ChainDocumentLinkSource, ChainDocumentStage, Department,
-    DocumentDocType, DocumentEnrichmentFrictionRating, DocumentOutcome, DocumentSourceSystem,
-    LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person, SyncRun, SyncRunMode,
-    SyncRunStatus, SyncRunTrigger, TenureRoleKind,
+    DocumentDocType, DocumentEnrichmentFrictionRating, DocumentEnrichmentTopic, DocumentOutcome,
+    DocumentSourceSystem, LegislativeChainCurrentStage, LegislativeChainFrictionRating, Person,
+    SyncRun, SyncRunMode, SyncRunStatus, SyncRunTrigger, TenureRoleKind,
 };
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -196,6 +196,35 @@ pub struct FeaturedCaseItem {
     pub ai_impacts: Vec<String>,
     /// The department's lead minister (departementschef), for faces next to each case.
     pub lead_minister: Option<MinisterBadge>,
+    /// Everyday topic from the summary, or derived from the department when not summarized yet.
+    pub topic: Option<DocumentEnrichmentTopic>,
+    /// When the rules take effect, if a summarized document in the chain says so.
+    pub in_force_date: Option<NaiveDate>,
+}
+
+/// "Den senaste veckan" in numbers, for the top of `/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekDigest {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    /// Days covered (7, widened to 30 when the last week was quiet).
+    pub days: i64,
+    /// New government steps: directives, inquiries, Lagrådet referrals, bills.
+    pub new_proposals: i64,
+    /// Riksdag decisions (committee reports voted) and new laws published.
+    pub decided: i64,
+    /// Proposals whose rules take effect within the next 90 days.
+    pub in_force_soon: i64,
+}
+
+/// How many proposals there are per everyday topic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicCount {
+    pub topic: DocumentEnrichmentTopic,
+    pub active: i64,
+    pub total: i64,
 }
 
 /// One published government/Riksdag document in the "Senaste händelserna" feed on `/`.
@@ -225,6 +254,10 @@ pub struct OverviewOutput {
     pub featured_cases: Vec<FeaturedCaseItem>,
     pub latest_events: Vec<EventItem>,
     pub parties: Vec<String>,
+    pub week: WeekDigest,
+    /// Proposals whose rules start applying from today on, soonest first.
+    pub upcoming: Vec<FeaturedCaseItem>,
+    pub topics: Vec<TopicCount>,
 }
 
 // --- Lagförslag (/lagforslag) ---
@@ -330,6 +363,10 @@ pub struct EnrichmentSummary {
     pub friction_rationale: Option<String>,
     /// Plain explainer (problem, proposal, effect, example, affected); present from prompt v2.
     pub explainer: Option<PlainExplainer>,
+    /// Everyday topic (from prompt v3).
+    pub topic: Option<DocumentEnrichmentTopic>,
+    /// When the rules take effect, if the document says so (from prompt v3).
+    pub in_force_date: Option<NaiveDate>,
 }
 
 /// "Förklarat enkelt" – the same five answers for every summarized document.
@@ -439,6 +476,8 @@ pub struct CaseDetailOutput {
     pub department_ministers: Vec<MinisterBadge>,
     pub lead_enrichment: Option<EnrichmentSummary>,
     pub timeline: Vec<CaseTimelineDocument>,
+    pub topic: Option<DocumentEnrichmentTopic>,
+    pub in_force_date: Option<NaiveDate>,
 }
 
 // --- Status Page (/status) ---

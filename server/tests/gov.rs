@@ -9,7 +9,7 @@ use northstack::testing::{Client, TestDb};
 use serde_json::json;
 use server::db::{
     ChainDocumentLinkSource, ChainDocumentStage, DocumentDocType, DocumentEnrichmentFrictionRating,
-    DocumentOutcome, DocumentSourceSystem, LegislativeChainCurrentStage,
+    DocumentEnrichmentTopic, DocumentOutcome, DocumentSourceSystem, LegislativeChainCurrentStage,
     LegislativeChainFrictionRating, TenureRoleKind,
 };
 use server::features::gov::types::{
@@ -267,6 +267,8 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
             "example": "Den som utnyttjar någon i tvångsarbete kan dömas till fängelse.",
             "affected": "Brottsoffer, polis, domstolar"
         })),
+        Some(DocumentEnrichmentTopic::Brott),
+        Some(d(2099, 7, 1)),
     )
     .await
     .unwrap();
@@ -378,6 +380,22 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
         Some("gunnar-strommer")
     );
 
+    // Topics: the summarized chain says "brott"; the other Ju chain falls back to the department.
+    let brott = ov
+        .topics
+        .iter()
+        .find(|t| t.topic == DocumentEnrichmentTopic::Brott)
+        .unwrap();
+    assert_eq!(brott.total, 2);
+    // "Snart börjar det gälla": the chain whose summary states a future in-force date.
+    assert_eq!(ov.upcoming.len(), 1);
+    assert_eq!(ov.upcoming[0].in_force_date, Some(d(2099, 7, 1)));
+    assert_eq!(
+        ov.week.in_force_soon, 0,
+        "2099 is beyond the 90-day horizon"
+    );
+    assert!(ov.week.days == 7 || ov.week.days == 30);
+
     // Lagförslag list: every chain, with the responsible department's lead minister.
     let cases: CasesOutput = client.call("gov.cases", &()).await.unwrap();
     assert_eq!(cases.cases.len(), 2);
@@ -422,6 +440,8 @@ async fn gov_views_serve_real_data_and_preserve_history_across_minister_reshuffl
     assert_eq!(case_out.cycle_time_days, Some(61));
     assert_eq!(case_out.friction_rating, Some(FrictionLevel::Approved));
     assert!(case_out.lead_enrichment.is_some());
+    assert_eq!(case_out.topic, Some(DocumentEnrichmentTopic::Brott));
+    assert_eq!(case_out.in_force_date, Some(d(2099, 7, 1)));
 
     // 5. Status
     let st: StatusOutput = client.call("gov.status", &()).await.unwrap();

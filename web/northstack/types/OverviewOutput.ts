@@ -4,5 +4,11 @@ import type { EventItem } from "./EventItem";
 import type { FeaturedCaseItem } from "./FeaturedCaseItem";
 import type { OverviewSummary } from "./OverviewSummary";
 import type { SyncRun } from "./SyncRun";
+import type { TopicCount } from "./TopicCount";
+import type { WeekDigest } from "./WeekDigest";
 
-export type OverviewOutput = { summary: OverviewSummary, latestSuccessfulSync: SyncRun | null, departments: Array<DepartmentOverviewRow>, featuredCases: Array<FeaturedCaseItem>, latestEvents: Array<EventItem>, parties: Array<string>, };
+export type OverviewOutput = { summary: OverviewSummary, latestSuccessfulSync: SyncRun | null, departments: Array<DepartmentOverviewRow>, featuredCases: Array<FeaturedCaseItem>, latestEvents: Array<EventItem>, parties: Array<string>, week: WeekDigest, 
+/**
+ * Proposals whose rules start applying from today on, soonest first.
+ */
+upcoming: Array<FeaturedCaseItem>, topics: Array<TopicCount>, };

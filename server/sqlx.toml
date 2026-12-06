@@ -41,6 +41,7 @@
 'friction_rating' = "crate::db::DocumentEnrichmentFrictionRating"
 'created_at' = "chrono::DateTime<chrono::Utc>"
 'explainer_json' = "serde_json::Value"
+'topic' = "crate::db::DocumentEnrichmentTopic"
 
 [macros.table-overrides.'documents']
 'id' = "uuid::Uuid"

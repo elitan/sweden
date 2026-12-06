@@ -119,6 +119,50 @@ pub enum DocumentEnrichmentFrictionRating {
     Neutral,
 }
 
+/// Values of `document_enrichments.topic`.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
+)]
+pub enum DocumentEnrichmentTopic {
+    #[default]
+    #[serde(rename = "vard")]
+    #[sqlx(rename = "vard")]
+    Vard,
+    #[serde(rename = "skola")]
+    #[sqlx(rename = "skola")]
+    Skola,
+    #[serde(rename = "brott")]
+    #[sqlx(rename = "brott")]
+    Brott,
+    #[serde(rename = "ekonomi")]
+    #[sqlx(rename = "ekonomi")]
+    Ekonomi,
+    #[serde(rename = "arbete")]
+    #[sqlx(rename = "arbete")]
+    Arbete,
+    #[serde(rename = "migration")]
+    #[sqlx(rename = "migration")]
+    Migration,
+    #[serde(rename = "miljo")]
+    #[sqlx(rename = "miljo")]
+    Miljo,
+    #[serde(rename = "forsvar")]
+    #[sqlx(rename = "forsvar")]
+    Forsvar,
+    #[serde(rename = "boende")]
+    #[sqlx(rename = "boende")]
+    Boende,
+    #[serde(rename = "familj")]
+    #[sqlx(rename = "familj")]
+    Familj,
+    #[serde(rename = "demokrati")]
+    #[sqlx(rename = "demokrati")]
+    Demokrati,
+    #[serde(rename = "omvarld")]
+    #[sqlx(rename = "omvarld")]
+    Omvarld,
+}
+
 /// Values of `documents.doc_type`.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, sqlx::Type, TS,
@@ -405,6 +449,8 @@ pub struct DocumentEnrichment {
     pub friction_rationale: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub explainer_json: Option<serde_json::Value>,
+    pub topic: Option<DocumentEnrichmentTopic>,
+    pub in_force_date: Option<chrono::NaiveDate>,
 }
 
 /// Parliamentary or governmental source document bound to department and date.

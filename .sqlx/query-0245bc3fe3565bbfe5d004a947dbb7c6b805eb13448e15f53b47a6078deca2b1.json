@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,\n                  d.published_date, d.status_text, d.source_system, d.source_url, d.outcome,\n                  (SELECT c.slug FROM chain_documents cd\n                   JOIN legislative_chains c ON c.id = cd.chain_id\n                   WHERE cd.document_id = d.id\n                   LIMIT 1) AS \"chain_slug: String\",\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\"\n           FROM documents d\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE d.department_id = $1\n           ORDER BY d.published_date DESC, d.id DESC\n           LIMIT $3",
+  "query": "SELECT d.id AS document_id, d.doc_type, d.canonical_code, d.title,\n                  d.published_date, d.status_text, d.source_system, d.source_url, d.outcome,\n                  (SELECT c.slug FROM chain_documents cd\n                   JOIN legislative_chains c ON c.id = cd.chain_id\n                   WHERE cd.document_id = d.id\n                   LIMIT 1) AS \"chain_slug: String\",\n                  e.prompt_version AS \"enrich_prompt_version: String\",\n                  e.model AS \"enrich_model: String\",\n                  e.headline AS \"enrich_headline: String\",\n                  e.summary AS \"enrich_summary: String\",\n                  e.impacts_json AS \"enrich_impacts_json: serde_json::Value\",\n                  e.friction_rating AS \"enrich_friction_rating: DocumentEnrichmentFrictionRating\",\n                  e.friction_rationale AS \"enrich_friction_rationale: String\",\n                  e.explainer_json AS \"enrich_explainer_json: serde_json::Value\",\n                  e.topic AS \"enrich_topic: DocumentEnrichmentTopic\",\n                  e.in_force_date AS \"enrich_in_force_date: NaiveDate\"\n           FROM documents d\n           LEFT JOIN document_enrichments e\n             ON e.id = (SELECT e2.id FROM document_enrichments e2\n                        WHERE e2.document_id = d.id\n                        ORDER BY (e2.prompt_version = $2) DESC, e2.created_at DESC\n                        LIMIT 1)\n           WHERE d.department_id = $1\n           ORDER BY d.published_date DESC, d.id DESC\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -200,6 +200,28 @@
             "name": "explainer_json"
           }
         }
+      },
+      {
+        "name": "enrich_topic: DocumentEnrichmentTopic",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "name": "enrich_in_force_date: NaiveDate",
+        "ordinal": 19,
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "document_enrichments",
+            "name": "in_force_date"
+          }
+        }
       }
     ],
     "parameters": {
@@ -223,8 +245,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "b6d1b3a9ecdd57e990c765cbd2943753086582600f246c95a193aeaddee09977"
+  "hash": "0245bc3fe3565bbfe5d004a947dbb7c6b805eb13448e15f53b47a6078deca2b1"
 }

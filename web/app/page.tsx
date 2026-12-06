@@ -1,11 +1,11 @@
 // "/": what is the government doing right now? News first, faces everywhere, details one click away.
-import { ArrowUpRight } from "lucide-react";
-import { api, type EventItem, type MinisterBadge } from "northstack";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { api, type EventItem, type FeaturedCaseItem, type MinisterBadge, type TopicCount, type WeekDigest } from "northstack";
 import { CaseCard } from "./components/cases";
+import { TOPIC_META, TopicTag } from "./components/topics";
 import {
   STAGE_META,
   STAGE_ORDER,
-  departmentPlainScope,
   eventVerb,
   formatNumberSv,
   formatTimestampSv,
@@ -18,96 +18,82 @@ import {
   EmptyState,
   FaceStack,
   MoreLink,
-  PageIntro,
   Portrait,
   SectionHeader,
-  Stat,
 } from "./components/ui";
 
 export default function HomePage() {
   const data = api.gov.overview.useQuery(null);
-  const { summary, departments, latestEvents, featuredCases, latestSuccessfulSync } = data;
+  const { summary, departments, latestEvents, featuredCases, latestSuccessfulSync, week, upcoming, topics } = data;
 
   const allMinisters: MinisterBadge[] = departments.flatMap((d) => d.ministers);
   const pipeline = summary.overallPipeline;
-  const decided = pipeline.bet + pipeline.sfs;
-  const ongoing = pipeline.total - decided;
-  const focus = featuredCases.slice(0, 6);
+  const focus = featuredCases.filter((c) => c.aiSummary).slice(0, 6);
   const updatedAt = latestSuccessfulSync?.finishedAt ?? latestSuccessfulSync?.startedAt;
 
   return (
-    <div className="space-y-20">
+    <div className="space-y-24 sm:space-y-32">
       <title>Regeringskollen — Följ vad Sveriges regering gör</title>
 
-      <section>
-        <PageIntro
-          eyebrow={
-            <span className="inline-flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
-              {updatedAt ? `Uppdaterad ${formatTimestampSv(updatedAt)}` : "Öppna data från riksdagen och regeringen"}
-            </span>
-          }
-          title="Vad gör regeringen just nu?"
-          lead="Följ regeringens förslag från första idé till färdig lag. Enkelt förklarat, med länk till originalkällan för allt."
-        />
+      <section className="flex flex-col items-center text-center">
+        <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+          </span>
+          {updatedAt ? `Uppdaterad ${formatTimestampSv(updatedAt)}` : "Öppna data från riksdagen och regeringen"}
+        </p>
+        <h1 className="mt-5 max-w-4xl text-5xl font-semibold leading-[1.02] tracking-[-0.04em] text-foreground sm:text-7xl lg:text-[5.25rem]">
+          Vad gör regeringen just nu?
+        </h1>
+        <p className="mt-6 max-w-2xl text-lg leading-snug text-muted-foreground sm:text-2xl sm:leading-snug">
+          Följ varje förslag från första idé till färdig lag. Enkelt förklarat, med originalkällan ett klick bort.
+        </p>
 
         {allMinisters.length > 0 && (
-          <a
-            href="/regeringen"
-            className="group mt-8 inline-flex flex-wrap items-center gap-4 rounded-full border border-border py-2 pl-2 pr-5 transition-colors hover:border-primary/40 hover:bg-accent/40"
-          >
-            <FaceStack people={allMinisters} max={10} size="md" />
-            <span className="text-sm">
-              <span className="font-medium text-foreground">Möt regeringen</span>
-              <span className="text-muted-foreground">
-                {" "}
-                · {summary.activeMinisters} statsråd i {summary.activeDepartments} departement
-              </span>
+          <a href="/regeringen" className="group mt-9 inline-flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
+            <FaceStack people={allMinisters} max={9} size="md" />
+            <span className="text-sm text-muted-foreground">
+              <span className="font-medium text-primary group-hover:underline">Möt regeringen</span> · {summary.activeMinisters} statsråd
             </span>
           </a>
         )}
 
-        <div className="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 border-y border-border py-8 lg:grid-cols-4">
-          <Stat value={formatNumberSv(ongoing)} label="Förslag på gång" sub="Från uppdrag till proposition" href="/lagforslag?visa=pagang" />
-          <Stat value={formatNumberSv(decided)} label="Beslutade av riksdagen" sub="Röstade eller blivit lag" href="/lagforslag?visa=beslutade" />
-          <Stat
-            value={
-              summary.overallAnswerSla.avgResponseDays !== null
-                ? `${formatNumberSv(summary.overallAnswerSla.avgResponseDays)} dagar`
-                : "—"
-            }
-            label="Svarstid på riksdagens frågor"
-            sub={`Snitt · ${summary.overallAnswerSla.unansweredCount} frågor väntar på svar`}
-          />
-          <Stat value={formatNumberSv(summary.totalAgencies)} label="Myndigheter" sub="Styrs av regeringen gemensamt" href="/regeringen" />
-        </div>
+        <WeekStrip week={week} />
       </section>
 
-      <section className="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      {topics.length > 0 && (
+        <section>
+          <SectionHeader title="Vad vill du veta mer om?" description="Välj ett ämne och se allt som händer där." />
+          <TopicGrid topics={topics} />
+        </section>
+      )}
+
+      <section className="grid gap-14 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-16">
+        <aside className="space-y-6 lg:order-last">
+          <UpcomingCard items={upcoming} />
+          <div className="hidden lg:block">
+            <ProcessCard pipeline={pipeline} />
+          </div>
+        </aside>
+
         <div>
-          <SectionHeader title="Senaste händelserna" description="Nya dokument från regeringen och riksdagen." href="/lagforslag" linkLabel="Alla lagförslag" />
+          <SectionHeader title="Senaste nytt" description="Nya dokument från regeringen och riksdagen." href="/lagforslag" linkLabel="Alla lagförslag" />
           {latestEvents.length === 0 ? (
             <EmptyState>Inga händelser ännu. Data hämtas automatiskt.</EmptyState>
           ) : (
-            <ol className="divide-y divide-border border-t border-border">
-              {latestEvents.slice(0, 12).map((e) => (
+            <ol className="divide-y divide-border">
+              {latestEvents.slice(0, 8).map((e) => (
                 <EventRow key={e.documentId} event={e} />
               ))}
             </ol>
           )}
         </div>
-
-        <aside className="space-y-6">
-          <ProcessCard pipeline={pipeline} />
-        </aside>
       </section>
 
       {focus.length > 0 && (
         <section>
-          <SectionHeader title="Lagförslag i fokus" description="Förslag som rör sig just nu, med en kort sammanfattning." href="/lagforslag" />
+          <SectionHeader title="Lagförslag i fokus" description="Förslag som rör sig just nu, förklarade enkelt." href="/lagforslag" linkLabel="Visa alla" />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {focus.map((c) => (
               <CaseCard key={c.id} item={c} />
@@ -115,38 +101,118 @@ export default function HomePage() {
           </div>
         </section>
       )}
-
-      {departments.length > 0 && (
-        <section>
-          <SectionHeader title="Vem ansvarar för vad?" description="Regeringen är uppdelad i departement. Varje departement leds av ett eller flera statsråd." href="/regeringen" linkLabel="Hela regeringen" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {departments.map((d) => {
-              const lead = d.ministers[0];
-              const active = d.kpis.pipeline.total - d.kpis.pipeline.bet - d.kpis.pipeline.sfs;
-              return (
-                <a
-                  key={d.id}
-                  href={lead ? `/minister/${lead.slug}` : `/regeringen#${d.slug}`}
-                  className="group flex flex-col rounded-2xl border border-border p-5 transition-all hover:border-primary/30 hover:shadow-[0_8px_30px_rgba(0,40,100,0.06)]"
-                >
-                  <div className="flex items-center justify-between">
-                    <FaceStack people={d.ministers} size="md" max={3} />
-                    <span className="text-xs text-muted-foreground tabular-nums">{active} förslag på gång</span>
-                  </div>
-                  <h3 className="mt-4 font-semibold text-foreground group-hover:text-primary">{d.name}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{departmentPlainScope(d.code)}</p>
-                  {lead && (
-                    <p className="mt-4 text-xs text-muted-foreground">
-                      Leds av <span className="font-medium text-foreground">{lead.fullName}</span>
-                    </p>
-                  )}
-                </a>
-              );
-            })}
-          </div>
-        </section>
-      )}
     </div>
+  );
+}
+
+/** "Senaste veckan": three big numbers that each lead to the matching list. */
+function WeekStrip({ week }: { week: WeekDigest }) {
+  const period = week.days === 7 ? "Senaste veckan" : "Senaste månaden";
+  const items = [
+    { value: week.newProposals, label: "nya steg från regeringen", href: "/lagforslag?visa=pagang" },
+    { value: week.decided, label: week.decided === 1 ? "beslut i riksdagen" : "beslut i riksdagen", href: "/lagforslag?visa=beslutade" },
+    { value: week.inForceSoon, label: week.inForceSoon === 1 ? "regel börjar gälla snart" : "regler börjar gälla snart", href: "/lagforslag?visa=snart" },
+  ];
+  return (
+    <div className="mt-16 w-full sm:mt-20">
+      <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">{period}</p>
+      <div className="mx-auto mt-6 grid max-w-4xl grid-cols-3 divide-x divide-border">
+        {items.map((it) => (
+          <a key={it.href} href={it.href} className="group px-2 sm:px-6">
+            <span className="block text-5xl font-semibold tracking-[-0.04em] text-foreground tabular-nums transition-colors group-hover:text-primary sm:text-7xl">
+              {formatNumberSv(it.value)}
+            </span>
+            <span className="mt-2 block text-[13px] leading-snug text-muted-foreground sm:text-base">{it.label}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TopicGrid({ topics }: { topics: TopicCount[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+      {topics.map((t) => {
+        const { label, icon: Icon } = TOPIC_META[t.topic];
+        return (
+          <a
+            key={t.topic}
+            href={`/lagforslag?amne=${t.topic}`}
+            className="group flex min-h-36 flex-col rounded-3xl bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] sm:min-h-44 sm:p-6"
+          >
+            <Icon className="h-7 w-7 text-primary" strokeWidth={1.75} />
+            <span className="mt-auto pt-6 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-foreground">{label}</span>
+            <span className="mt-1 text-[13px] text-muted-foreground tabular-nums">
+              {t.active > 0 ? `${t.active} på gång` : `${t.total} förslag`}
+            </span>
+          </a>
+        );
+      })}
+      <a
+        href="/lagforslag"
+        className="group flex min-h-36 flex-col justify-between rounded-3xl bg-foreground p-5 text-white transition-all duration-300 hover:-translate-y-0.5 sm:min-h-44 sm:p-6"
+      >
+        <ArrowRight className="h-7 w-7" strokeWidth={1.75} />
+        <span>
+          <span className="block text-[17px] font-semibold leading-tight tracking-[-0.015em]">Alla lagförslag</span>
+          <span className="mt-1 block text-[13px] text-white/60">Sök och filtrera</span>
+        </span>
+      </a>
+    </div>
+  );
+}
+
+/** "Snart börjar det gälla": what changes, and when – the most practical view for a citizen. */
+function UpcomingCard({ items }: { items: FeaturedCaseItem[] }) {
+  if (items.length === 0) return null;
+  const groups = new Map<string, FeaturedCaseItem[]>();
+  for (const c of items.slice(0, 8)) {
+    const key = c.inForceDate!;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return (
+    <Card className="p-6 sm:p-7">
+      <h2 className="text-xl font-semibold tracking-[-0.02em]">Snart börjar det gälla</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Nya regler och när de träder i kraft.</p>
+      <ol className="mt-5 space-y-5">
+        {[...groups.entries()].map(([date, cases]) => (
+          <li key={date} className="grid grid-cols-[3.25rem_1fr] gap-3">
+            <DateBadge iso={date} />
+            <ul className="space-y-2.5">
+              {cases.map((c) => (
+                <li key={c.id}>
+                  <a href={`/arende/${c.slug}`} className="group block">
+                    <span className="line-clamp-2 text-sm font-medium leading-snug text-foreground group-hover:text-primary">
+                      {c.aiHeadline || c.title}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <TopicTag topic={c.topic} link={false} />
+                      {isDecided(c.currentStage) ? "Beslutad" : "Föreslaget datum"}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-6">
+        <MoreLink href="/lagforslag?visa=snart">Allt som börjar gälla</MoreLink>
+      </div>
+    </Card>
+  );
+}
+
+function DateBadge({ iso }: { iso: string }) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const month = new Date(y!, m! - 1, d!).toLocaleDateString("sv-SE", { month: "short" }).replace(".", "");
+  return (
+    <span className="flex h-14 w-13 flex-col items-center justify-center rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">{month}</span>
+      <span className="text-xl font-semibold leading-none tabular-nums">{d}</span>
+      <span className="text-[10px] text-muted-foreground tabular-nums">{y}</span>
+    </span>
   );
 }
 
@@ -186,8 +252,8 @@ function EventRow({ event: e }: { event: EventItem }) {
 function ProcessCard({ pipeline }: { pipeline: Record<string, number> & { total: number } }) {
   const max = Math.max(1, ...STAGE_ORDER.map((s) => pipeline[s] ?? 0));
   return (
-    <Card className="bg-surface p-6">
-      <h2 className="text-lg font-semibold tracking-tight">Så blir en idé en lag</h2>
+    <Card className="p-6 sm:p-7">
+      <h2 className="text-xl font-semibold tracking-[-0.02em]">Så blir en idé en lag</h2>
       <p className="mt-1 text-sm text-muted-foreground">Sju steg. Så här många förslag står i varje steg just nu.</p>
       <ol className="mt-5 space-y-2.5">
         {STAGE_ORDER.map((s) => {
