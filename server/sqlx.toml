@@ -52,6 +52,8 @@
 'source_system' = "crate::db::DocumentSourceSystem"
 'created_at' = "chrono::DateTime<chrono::Utc>"
 'updated_at' = "chrono::DateTime<chrono::Utc>"
+'party_votes_json' = "serde_json::Value"
+'motions_json' = "serde_json::Value"
 
 [macros.table-overrides.'legislative_chains']
 'id' = "uuid::Uuid"

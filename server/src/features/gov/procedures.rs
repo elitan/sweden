@@ -1303,6 +1303,21 @@ pub async fn case_detail(
         (None, Vec::new())
     };
 
+    let mut votes: Vec<VotePoint> = Vec::new();
+    let mut motions: Vec<FollowUpMotion> = Vec::new();
+    for r in &timeline_rows {
+        if let Some(v) = &r.party_votes_json
+            && let Ok(parsed) = serde_json::from_value::<Vec<VotePoint>>(v.clone())
+        {
+            votes.extend(parsed);
+        }
+        if let Some(m) = &r.motions_json
+            && let Ok(parsed) = serde_json::from_value::<Vec<FollowUpMotion>>(m.clone())
+        {
+            motions.extend(parsed);
+        }
+    }
+
     let timeline: Vec<CaseTimelineDocument> = timeline_rows
         .into_iter()
         .map(|r| {
@@ -1554,6 +1569,8 @@ pub async fn case_detail(
         mentioned_agencies,
         related_questions,
         related_cases,
+        votes,
+        motions,
     })
 }
 

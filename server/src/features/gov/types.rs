@@ -512,6 +512,41 @@ pub struct CaseTimelineDocument {
     pub enrichment: Option<EnrichmentSummary>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyVoteRow {
+    pub party: String,
+    pub yes: i64,
+    pub no: i64,
+    pub abstain: i64,
+    pub absent: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct VotePoint {
+    pub point: String,
+    pub title: String,
+    pub decision_type: String,
+    pub caption: Option<String>,
+    pub parties: Vec<PartyVoteRow>,
+    pub total_yes: i64,
+    pub total_no: i64,
+    pub total_abstain: i64,
+    pub total_absent: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpMotion {
+    pub dok_id: String,
+    pub code: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub party: Option<String>,
+    pub source_url: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CaseDetailOutput {
@@ -535,6 +570,8 @@ pub struct CaseDetailOutput {
     pub mentioned_agencies: Vec<MentionedAgencyRef>,
     pub related_questions: Vec<ParliamentQuestionItem>,
     pub related_cases: Vec<FeaturedCaseItem>,
+    pub votes: Vec<VotePoint>,
+    pub motions: Vec<FollowUpMotion>,
 }
 
 // --- Status Page (/status) ---

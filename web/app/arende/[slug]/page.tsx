@@ -1,9 +1,10 @@
 // "/arende/:slug": one proposal, explained step by step – where it is, how long it has taken, what happens next.
-import { ArrowLeft, ArrowUpRight, Building2, Check, MessageSquare } from "lucide-react";
-import { api, type CaseTimelineDocument, type PageProps } from "northstack";
+import { ArrowLeft, ArrowUpRight, Building2, Check, FileText, MessageSquare, Vote } from "lucide-react";
+import { api, type CaseTimelineDocument, type FollowUpMotion, type PageProps, type VotePoint } from "northstack";
 import { cn } from "@/lib/utils";
 import { CaseCard } from "../../components/cases";
 import {
+  PARTY_NAMES,
   STAGE_META,
   STAGE_NEXT,
   STAGE_ORDER,
@@ -16,6 +17,7 @@ import {
   isDecided,
   isFutureDate,
   outcomeLabel,
+  partyColor,
   relativeDateSv,
   stageIndex,
   type StageKey,
@@ -49,6 +51,8 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
     mentionedAgencies,
     relatedQuestions,
     relatedCases,
+    votes,
+    motions,
   } = data;
 
   const currentIdx = stageIndex(currentStage);
@@ -264,6 +268,10 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
             </div>
           )}
 
+          {votes.length > 0 && <VotingSection votes={votes} />}
+
+          {motions.length > 0 && <MotionsSection motions={motions} />}
+
           <section>
             <h2 className="text-xl font-semibold tracking-tight">Steg för steg</h2>
             <p className="mt-1 text-sm text-muted-foreground">Vad som har hänt i varje steg, och hur lång tid det tog.</p>
@@ -468,6 +476,138 @@ export default function CaseDetailPage({ params }: PageProps<{ slug: string }>) 
         </section>
       )}
     </div>
+  );
+}
+
+function VotingSection({ votes }: { votes: VotePoint[] }) {
+  return (
+    <section className="rounded-3xl bg-surface p-6 sm:p-8">
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <Vote className="h-5 w-5 text-primary" />
+        Så röstade partierna i riksdagen
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Resultat från riksdagens voteringar för det här ärendet.
+      </p>
+      <div className="mt-6 space-y-6">
+        {votes.slice(0, 4).map((v) => {
+          const cast = Math.max(1, v.totalYes + v.totalNo + v.totalAbstain);
+          const yesPct = (v.totalYes / cast) * 100;
+          const noPct = (v.totalNo / cast) * 100;
+          const absPct = (v.totalAbstain / cast) * 100;
+          const yesParties = v.parties.filter((p) => p.party !== "-" && p.yes > p.no && p.yes >= p.abstain);
+          const noParties = v.parties.filter((p) => p.party !== "-" && p.no > p.yes && p.no >= p.abstain);
+          const absParties = v.parties.filter((p) => p.party !== "-" && p.abstain > p.yes && p.abstain > p.no);
+          return (
+            <div key={`${v.point}-${v.title}`} className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-semibold text-foreground">
+                  {v.point ? `Punkt ${v.point}: ` : ""}
+                  {v.title || "Omröstning i kammaren"}
+                </p>
+                <p className="text-xs font-medium tabular-nums text-muted-foreground">
+                  <span className="text-emerald-700">{v.totalYes} ja</span> ·{" "}
+                  <span className="text-rose-700">{v.totalNo} nej</span>
+                  {v.totalAbstain > 0 && <> · {v.totalAbstain} avstår</>}
+                </p>
+              </div>
+              {v.caption && <p className="mt-1 text-xs text-muted-foreground">{v.caption}</p>}
+
+              <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-border/60" role="img" aria-label={`${v.totalYes} ja, ${v.totalNo} nej, ${v.totalAbstain} avstår`}>
+                {yesPct > 0 && <span className="bg-emerald-500" style={{ width: `${yesPct}%` }} />}
+                {noPct > 0 && <span className="bg-rose-500" style={{ width: `${noPct}%` }} />}
+                {absPct > 0 && <span className="bg-zinc-400" style={{ width: `${absPct}%` }} />}
+              </div>
+
+              <div className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
+                {yesParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-emerald-700">Röstade ja</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {yesParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.yes} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {noParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-rose-700">Röstade nej</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {noParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.no} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {absParties.length > 0 && (
+                  <div>
+                    <p className="font-medium text-muted-foreground">Avstod</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {absParties.map((p) => (
+                        <PartyVotePill key={p.party} party={p.party} count={p.abstain} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function PartyVotePill({ party, count }: { party: string; count: number }) {
+  return (
+    <span
+      title={PARTY_NAMES[party] ?? party}
+      className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 font-medium text-foreground tabular-nums"
+    >
+      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: partyColor(party) }} />
+      {party}
+      <span className="text-muted-foreground">{count}</span>
+    </span>
+  );
+}
+
+function MotionsSection({ motions }: { motions: FollowUpMotion[] }) {
+  return (
+    <section>
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <FileText className="h-5 w-5 text-primary" />
+        Motförslag och motioner ({motions.length})
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Motioner från riksdagsledamöter som behandlas i samma ärende.
+      </p>
+      <ol className="mt-5 divide-y divide-border border-y border-border">
+        {motions.slice(0, 10).map((m) => (
+          <li key={m.dokId} className="py-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{m.code}</span>
+              {m.party && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 font-medium text-foreground">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: partyColor(m.party) }} />
+                  {PARTY_NAMES[m.party] ?? m.party}
+                </span>
+              )}
+              {m.subtitle && <span>· {m.subtitle}</span>}
+            </div>
+            <a
+              href={m.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-baseline gap-1 font-medium leading-snug text-foreground hover:text-primary"
+            >
+              <span>{m.title || m.code}</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

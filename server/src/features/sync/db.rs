@@ -328,6 +328,8 @@ pub struct UpsertDocumentParams<'a> {
     pub source_system: DocumentSourceSystem,
     pub source_url: &'a str,
     pub summary_excerpt: Option<&'a str>,
+    pub party_votes_json: Option<&'a serde_json::Value>,
+    pub motions_json: Option<&'a serde_json::Value>,
 }
 
 pub async fn upsert_document<'e>(
@@ -340,9 +342,10 @@ pub async fn upsert_document<'e>(
              id, external_id, doc_type, canonical_code, parliament_session, designation,
              title, department_id, addressed_person_id, committee_code,
              published_date, submitted_date, answered_date, decided_date,
-             status_text, outcome, source_system, source_url, summary_excerpt
+             status_text, outcome, source_system, source_url, summary_excerpt,
+             party_votes_json, motions_json
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          ON CONFLICT(external_id) DO UPDATE SET
              doc_type = excluded.doc_type,
              canonical_code = COALESCE(excluded.canonical_code, documents.canonical_code),
@@ -360,6 +363,8 @@ pub async fn upsert_document<'e>(
              outcome = COALESCE(excluded.outcome, documents.outcome),
              source_url = excluded.source_url,
              summary_excerpt = COALESCE(excluded.summary_excerpt, documents.summary_excerpt),
+             party_votes_json = COALESCE(excluded.party_votes_json, documents.party_votes_json),
+             motions_json = COALESCE(excluded.motions_json, documents.motions_json),
              updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00')
          RETURNING id",
         id,
@@ -381,6 +386,8 @@ pub async fn upsert_document<'e>(
         p.source_system,
         p.source_url,
         p.summary_excerpt,
+        p.party_votes_json,
+        p.motions_json,
     )
     .fetch_one(db)
     .await?;

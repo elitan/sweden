@@ -423,6 +423,8 @@ async fn build_document(
     let mut decided_date: Option<NaiveDate> = None;
     let mut addressed_intressent_id: Option<String> = None;
     let mut outcome: Option<DocumentOutcome> = None;
+    let mut party_votes_json: Option<Value> = None;
+    let mut motions_json: Option<Value> = None;
     let mut edges = Vec::new();
 
     let summary_excerpt = json_str(item, "summary")
@@ -525,9 +527,11 @@ async fn build_document(
                 }
             }
 
-            // Committee proposal outcomes (`dokutskottsforslag`) for neutral friction baseline
+            // Committee proposal outcomes (`dokutskottsforslag`), party voting & follow-up motions
             if doc_type == DocumentDocType::Bet {
                 outcome = classify_committee_outcome(ds, decided_date.is_some());
+                party_votes_json = extract_party_votes_json(ds);
+                motions_json = extract_motions_json(ds);
             }
         }
     }
@@ -554,9 +558,177 @@ async fn build_document(
             source_system: DocumentSourceSystem::Riksdagen,
             source_url,
             summary_excerpt,
+            party_votes_json,
+            motions_json,
         },
         edges,
     ))
+}
+
+/// Extract party-by-party Riksdag voting results from `dokutskottsforslag.utskottsforslag`.
+fn extract_party_votes_json(ds: &Value) -> Option<Value> {
+    let mut votes = Vec::new();
+    for u in json_one_or_many(ds.pointer("/dokutskottsforslag/utskottsforslag")) {
+        let Some(table) = u.pointer("/votering_sammanfattning_html/table") else {
+            continue;
+        };
+        if !table.is_object() {
+            continue;
+        }
+        let point = json_str(u, "punkt").unwrap_or("").to_string();
+        let title = json_str(u, "rubrik").unwrap_or("").to_string();
+        let decision_type = json_str(u, "beslutstyp").unwrap_or("röstning").to_string();
+        let caption = table
+            .pointer("/caption/#text")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+
+        let parse_count = |v: Option<&Value>| -> i64 {
+            v.and_then(|x| {
+                x.as_i64()
+                    .or_else(|| x.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+            })
+            .unwrap_or(0)
+        };
+
+        let mut parties = Vec::new();
+        for row in json_one_or_many(table.pointer("/tbody/tr")) {
+            let Some(party) = json_str(row, "th") else {
+                continue;
+            };
+            let tds = row
+                .get("td")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if tds.len() < 4 {
+                continue;
+            }
+            parties.push(serde_json::json!({
+                "party": party,
+                "yes": parse_count(tds.first()),
+                "no": parse_count(tds.get(1)),
+                "abstain": parse_count(tds.get(2)),
+                "absent": parse_count(tds.get(3)),
+            }));
+        }
+
+        if parties.is_empty() {
+            continue;
+        }
+
+        let footer_tds = table
+            .pointer("/tfooter/tr/td")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let total_yes = if footer_tds.len() >= 4 {
+            parse_count(footer_tds.first())
+        } else {
+            parties.iter().map(|p| p["yes"].as_i64().unwrap_or(0)).sum()
+        };
+        let total_no = if footer_tds.len() >= 4 {
+            parse_count(footer_tds.get(1))
+        } else {
+            parties.iter().map(|p| p["no"].as_i64().unwrap_or(0)).sum()
+        };
+        let total_abstain = if footer_tds.len() >= 4 {
+            parse_count(footer_tds.get(2))
+        } else {
+            parties
+                .iter()
+                .map(|p| p["abstain"].as_i64().unwrap_or(0))
+                .sum()
+        };
+        let total_absent = if footer_tds.len() >= 4 {
+            parse_count(footer_tds.get(3))
+        } else {
+            parties
+                .iter()
+                .map(|p| p["absent"].as_i64().unwrap_or(0))
+                .sum()
+        };
+
+        votes.push(serde_json::json!({
+            "point": point,
+            "title": title,
+            "decisionType": decision_type,
+            "caption": caption,
+            "parties": parties,
+            "totalYes": total_yes,
+            "totalNo": total_no,
+            "totalAbstain": total_abstain,
+            "totalAbsent": total_absent,
+        }));
+    }
+
+    if votes.is_empty() {
+        None
+    } else {
+        Some(Value::Array(votes))
+    }
+}
+
+/// Extract opposition follow-up motions (`ref_dok_typ == "mot"`) from `dokreferens.referens`.
+fn extract_motions_json(ds: &Value) -> Option<Value> {
+    let mut motions = Vec::new();
+    for r in json_one_or_many(ds.pointer("/dokreferens/referens")) {
+        if json_str(r, "ref_dok_typ") != Some("mot") {
+            continue;
+        }
+        let Some(dok_id) = json_str(r, "ref_dok_id") else {
+            continue;
+        };
+        let rm = json_str(r, "ref_dok_rm").unwrap_or("");
+        let bet = json_str(r, "ref_dok_bet").unwrap_or("");
+        let code = if !rm.is_empty() && !bet.is_empty() {
+            format!("Mot. {rm}:{bet}")
+        } else {
+            dok_id.to_string()
+        };
+        let title = json_str(r, "ref_dok_titel")
+            .or_else(|| json_str(r, "uppgift"))
+            .unwrap_or("")
+            .to_string();
+        let subtitle = json_str(r, "ref_dok_subtitel").map(ToOwned::to_owned);
+        let party = subtitle.as_deref().and_then(extract_trailing_party);
+        let source_url =
+            format!("https://www.riksdagen.se/sv/dokument-och-lagar/dokument/motion/_{dok_id}/");
+        motions.push(serde_json::json!({
+            "dokId": dok_id,
+            "code": code,
+            "title": title,
+            "subtitle": subtitle,
+            "party": party,
+            "sourceUrl": source_url,
+        }));
+        if motions.len() >= 25 {
+            break;
+        }
+    }
+
+    if motions.is_empty() {
+        None
+    } else {
+        Some(Value::Array(motions))
+    }
+}
+
+/// Extract party code from e.g. `"av Märta Stenevi m.fl. (MP)"` -> `Some("MP")`.
+fn extract_trailing_party(subtitle: &str) -> Option<String> {
+    let trimmed = subtitle.trim();
+    let open = trimmed.rfind('(')?;
+    let close = trimmed.rfind(')')?;
+    if close <= open + 1 {
+        return None;
+    }
+    let inside = trimmed[open + 1..close].trim();
+    match inside {
+        "S" | "SD" | "M" | "V" | "C" | "KD" | "MP" | "L" | "-" => Some(inside.to_string()),
+        _ => None,
+    }
 }
 
 fn find_intressent(ints: &[&Value], role: &str) -> Option<String> {
