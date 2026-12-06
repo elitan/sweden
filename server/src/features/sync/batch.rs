@@ -21,16 +21,18 @@ use crate::db::{
 };
 use crate::features::sync::db::{self, UnenrichedDocument};
 use crate::features::sync::enrichment::{
-    BoxFuture, DEFAULT_OPPER_MODEL, EnrichmentOutput, EnrichmentRequest, OpperClient,
-    validate_enrichment_output,
+    BoxFuture, EnrichmentOutput, EnrichmentRequest, OpperClient, validate_enrichment_output,
 };
 
 pub const DEFAULT_OPPER_BATCHES_BASE: &str = "https://api.opper.ai/v3/batches";
 
+/// Default Opper.ai batch model: Claude Sonnet 5.5 via EU Vertex AI batch endpoint
+/// (EU data residency, ~50% batch pricing, automatic `/v1/chat/completions` + JSON schema translation).
+pub const DEFAULT_OPPER_BATCH_MODEL: &str = "vertexai-batch/claude-sonnet-5-5";
+
 /// Maximum output tokens declared per batch request so Opper's upfront budget reservation
-/// stays tight (per Opper `/v3/batches` spec, omitting `max_completion_tokens` reserves the
-/// model's full max output window).
-pub const BATCH_MAX_COMPLETION_TOKENS: u32 = 450;
+/// stays tight while leaving ample headroom for structured Swedish JSON + low reasoning effort.
+pub const BATCH_MAX_COMPLETION_TOKENS: u32 = 800;
 
 /// Active enrichment mode resolved from environment variables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,11 +142,12 @@ impl OpperBatchClient {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())?;
-        let model = std::env::var("OPPER_MODEL")
+        let model = std::env::var("OPPER_BATCH_MODEL")
             .ok()
+            .or_else(|| std::env::var("OPPER_MODEL").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| DEFAULT_OPPER_MODEL.to_string());
+            .unwrap_or_else(|| DEFAULT_OPPER_BATCH_MODEL.to_string());
         let base_url = std::env::var("OPPER_BATCHES_URL")
             .ok()
             .map(|s| s.trim().trim_end_matches('/').to_string())
@@ -181,12 +184,14 @@ impl OpperBatchClient {
             .iter()
             .map(|item| {
                 // Per Opper `/v3/batches` spec: omit `model` and `stream` inside each request `body`,
-                // and always specify `max_completion_tokens` so upfront budget reservation stays low.
+                // set `reasoning_effort: "low"`, and specify `max_completion_tokens` so upfront budget
+                // reservation stays low.
                 json!({
                     "custom_id": item.custom_id,
                     "body": {
                         "temperature": 0.1,
                         "max_completion_tokens": BATCH_MAX_COMPLETION_TOKENS,
+                        "reasoning_effort": "low",
                         "messages": OpperClient::build_messages(&item.request),
                         "response_format": OpperClient::response_format()
                     }
