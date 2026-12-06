@@ -485,10 +485,15 @@ pub async fn run_sync_with_adapters(
     }
 
     // 10. Structured AI enrichment: Opper.ai `/v3/batches` (~50% lower cost) OR synchronous client
-    let (enrich_limit, sample_window) = match mode {
+    let (default_limit, sample_window) = match mode {
         SyncRunMode::Sample => (20_i64, true),
-        SyncRunMode::Full => (100_i64, false),
+        SyncRunMode::Full => (500_i64, false),
     };
+    let enrich_limit = std::env::var("ENRICH_BATCH_LIMIT")
+        .ok()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or(default_limit);
 
     let (enrichments_created, enrichment_errors) = if let Some(bc) = batch_client {
         match batch::run_batch_enrichment_cycle(
